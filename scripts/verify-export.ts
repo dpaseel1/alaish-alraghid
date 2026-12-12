@@ -5,6 +5,7 @@ import { db } from "../src/lib/db";
 
 const MODELS = [
   { name: "user", count: () => db.user.count() },
+  { name: "session", count: () => db.session.count() },
   { name: "track", count: () => db.track.count() },
   { name: "program", count: () => db.program.count() },
   { name: "halaqa", count: () => db.halaqa.count() },

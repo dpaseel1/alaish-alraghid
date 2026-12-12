@@ -3,9 +3,10 @@ import { mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { db } from "../src/lib/db";
 
-// السيشنات جلسات دخول مؤقتة، ما لها داعي تُنقل - المستخدمين بيسجلون دخول من جديد
+// الجلسات تُنقل أيضًا حتى لا تخرج المعلمات من حساباتهن عند تبديل قاعدة البيانات
 const MODELS = [
   { name: "user", fetch: () => db.user.findMany() },
+  { name: "session", fetch: () => db.session.findMany() },
   { name: "track", fetch: () => db.track.findMany() },
   { name: "program", fetch: () => db.program.findMany() },
   { name: "halaqa", fetch: () => db.halaqa.findMany() },

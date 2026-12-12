@@ -13,6 +13,10 @@ import { ForceLogoutButton } from "@/components/ui/ForceLogoutButton";
 import { VolunteerHoursCell } from "@/components/teachers/VolunteerHoursCell";
 import { computeAttendanceDaysForTeachers } from "@/lib/volunteerHours";
 import { ResetTeacherPasswordButton } from "@/components/teachers/ResetTeacherPasswordButton";
+import { formatRiyadhDateTime } from "@/lib/dateFormat";
+
+/** ترتيب المجموعات في جدول "كل المعلمات": المفعّلات أولًا ثم الموقوفات، والمرفوضات دائمًا في الأسفل */
+const STATUS_ORDER: Record<string, number> = { ACTIVE: 0, SUSPENDED: 1, REJECTED: 2 };
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400",
@@ -44,7 +48,15 @@ export default async function TeachersPage() {
   });
 
   const pending = teachers.filter((t) => t.status === "PENDING");
-  const others = teachers.filter((t) => t.status !== "PENDING");
+  // داخل كل مجموعة: الأحدث دخولًا أولًا، ومن لم تدخل أبدًا في آخر المجموعة (ثم الأحدث تسجيلًا)
+  const others = teachers
+    .filter((t) => t.status !== "PENDING")
+    .sort(
+      (a, b) =>
+        (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) ||
+        (b.lastSeenAt?.getTime() ?? 0) - (a.lastSeenAt?.getTime() ?? 0) ||
+        b.createdAt.getTime() - a.createdAt.getTime()
+    );
 
   // احتساب الساعات التطوعية لكل المعلمات دفعة واحدة (بدل استعلام منفصل لكل معلمة) لتفادي N+1
   const attendanceDaysByTeacher = await computeAttendanceDaysForTeachers(teachers);
@@ -140,6 +152,7 @@ export default async function TeachersPage() {
                 <th className="px-5 py-3 font-medium">رقم الهوية/الإقامة</th>
                 <th className="px-5 py-3 font-medium">الحلقة</th>
                 <th className="px-5 py-3 font-medium">الحالة</th>
+                <th className="px-5 py-3 font-medium">آخر دخول</th>
                 <th className="px-5 py-3 font-medium">الساعات التطوعية</th>
                 <th className="px-5 py-3 font-medium">إجراءات</th>
               </tr>
@@ -147,7 +160,7 @@ export default async function TeachersPage() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
               {others.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-slate-400 dark:text-slate-500">
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400 dark:text-slate-500">
                     لا توجد معلمات بعد
                   </td>
                 </tr>
@@ -185,6 +198,9 @@ export default async function TeachersPage() {
                       userId={t.id}
                       phone={t.phone}
                     />
+                  </td>
+                  <td className="px-5 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    {t.lastSeenAt ? formatRiyadhDateTime(t.lastSeenAt) : "لم تدخل بعد"}
                   </td>
                   <td className="px-5 py-3">
                     <VolunteerHoursCell userId={t.id} totalHours={volunteerHoursByTeacher.get(t.id) ?? 0} />

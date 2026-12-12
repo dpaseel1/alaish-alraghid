@@ -7,6 +7,7 @@ import { db } from "../src/lib/db";
 const MODELS = [
   { name: "track", create: (data: any[]) => db.track.createMany({ data, skipDuplicates: true }) },
   { name: "user", create: (data: any[]) => db.user.createMany({ data, skipDuplicates: true }) },
+  { name: "session", create: (data: any[]) => db.session.createMany({ data, skipDuplicates: true }) },
   { name: "program", create: (data: any[]) => db.program.createMany({ data, skipDuplicates: true }) },
   { name: "halaqa", create: (data: any[]) => db.halaqa.createMany({ data, skipDuplicates: true }) },
   { name: "student", create: (data: any[]) => db.student.createMany({ data, skipDuplicates: true }) },
