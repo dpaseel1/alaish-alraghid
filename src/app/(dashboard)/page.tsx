@@ -12,6 +12,7 @@ import { StudentNumbersRow } from "@/components/students/StudentNumbersRow";
 import type { TrackType } from "@/generated/prisma/client";
 import { TRACK_TYPES, TRACK_TYPE_PAGE_UNIT_LABELS, TRACK_TYPE_TOTAL_LABELS } from "@/lib/trackType";
 import { computeVolunteerHours } from "@/lib/volunteerHours";
+import { round1 } from "@/lib/numbers";
 
 const ONLINE_THRESHOLD_MINUTES = 15;
 
@@ -44,8 +45,9 @@ async function AdminOrSupervisorHome({
   const [activeHalaqatCount, totalStudents, onlineTeachers, tracks, halaqat, supervisorGroups] =
     await Promise.all([
       db.halaqa.count({ where: { ...halaqaWhere, isActive: true } }),
+      // الطالبات في الحلقات النشطة فقط - نفس نطاق "عدد الحلقات النشطة" وبطاقات المسارات، حتى تتطابق الأرقام
       db.student.count({
-        where: { isActive: true, halaqa: halaqaWhere },
+        where: { isActive: true, halaqa: { ...halaqaWhere, isActive: true } },
       }),
       db.user.count({
         where: {
@@ -64,7 +66,8 @@ async function AdminOrSupervisorHome({
         orderBy: { createdAt: "asc" },
       }),
       db.halaqa.findMany({
-        where: halaqaWhere,
+        // الحلقات المؤرشفة كانت تُحسب ضمن عدد حلقات وطالبات وأوجه كل مسار، فلا تتطابق مع "عدد الحلقات النشطة"
+        where: { ...halaqaWhere, isActive: true },
         select: {
           id: true,
           trackId: true,
@@ -140,6 +143,7 @@ async function AdminOrSupervisorHome({
   }
 
   for (const [key, stats] of statsByTrack) {
+    stats.memorizedTotal = round1(stats.memorizedTotal);
     stats.teachersCount = teacherSets.get(key)?.size ?? 0;
     stats.supervisorsCount = key ? supervisorsCountByTrack.get(key) ?? 0 : 0;
   }
@@ -151,7 +155,7 @@ async function AdminOrSupervisorHome({
 
   const memorizedTotalsByType = new Map<TrackType, number>();
   for (const stats of orderedStats) {
-    memorizedTotalsByType.set(stats.type, (memorizedTotalsByType.get(stats.type) ?? 0) + stats.memorizedTotal);
+    memorizedTotalsByType.set(stats.type, round1((memorizedTotalsByType.get(stats.type) ?? 0) + stats.memorizedTotal));
   }
 
   return (
@@ -298,8 +302,8 @@ async function TeacherHome({
     db.staffAttendance.findUnique({ where: { userId_date: { userId: teacherId, date: today } } }),
   ]);
 
-  const pagesMemorizedThisMonth = memorizedAgg._sum.pagesMemorized ?? 0;
-  const pagesReviewedThisMonth = (reviewedAgg._sum.pagesReviewed ?? 0) + (recitationAgg._sum.pagesRecorded ?? 0);
+  const pagesMemorizedThisMonth = round1(memorizedAgg._sum.pagesMemorized ?? 0);
+  const pagesReviewedThisMonth = round1((reviewedAgg._sum.pagesReviewed ?? 0) + (recitationAgg._sum.pagesRecorded ?? 0));
 
   return (
     <div className="space-y-6">

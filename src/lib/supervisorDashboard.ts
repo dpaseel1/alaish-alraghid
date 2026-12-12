@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { HALAQA_DAYS, DEFAULT_HALAQA_DAYS, HALAQA_DAY_LABELS, NARRATION_DAY, type HalaqaDay } from "@/lib/halaqaDays";
 import { riyadhToday } from "@/lib/timezone";
+import { round1 } from "@/lib/numbers";
 import type { TrackType, User } from "@/generated/prisma/client";
 
 function toIso(d: Date) {
@@ -153,8 +154,15 @@ export async function buildSupervisorDashboard({
   ]);
 
   const memoByKey = new Map<string, { pagesMemorized: number; pagesReviewed: number }>();
+  // إجماليات كل طالبة من كل سجلاتها ضمن المدى، لا من خلايا أيام الانعقاد الحالية فقط: السجلات المُدخلة في يوم خارج
+  // أيام الحلقة الحالية (مثلًا قبل تعديل أيامها) كانت تسقط من المجموع فتنقص الأرقام عن الواقع
+  const memoTotalsByStudent = new Map<string, { memorized: number; reviewed: number }>();
   for (const r of memoRecords) {
     memoByKey.set(`${r.studentId}_${toIso(r.date)}`, { pagesMemorized: r.pagesMemorized, pagesReviewed: r.pagesReviewed });
+    const t = memoTotalsByStudent.get(r.studentId) ?? { memorized: 0, reviewed: 0 };
+    t.memorized += r.pagesMemorized;
+    t.reviewed += r.pagesReviewed;
+    memoTotalsByStudent.set(r.studentId, t);
   }
   const attendanceByKey = new Map<string, DayCellStatus>();
   for (const a of attendanceRecords) {
@@ -192,8 +200,9 @@ export async function buildSupervisorDashboard({
       let present = 0;
       let excused = 0;
       let unexcused = 0;
-      let memorized = 0;
-      let dailyReviewed = 0;
+      const memoTotals = memoTotalsByStudent.get(s.id);
+      const memorized = round1(memoTotals?.memorized ?? 0);
+      const dailyReviewed = round1(memoTotals?.reviewed ?? 0);
       let sard = 0;
 
       const cells: DayCell[] = meetingDates.map((date) => {
@@ -207,8 +216,6 @@ export async function buildSupervisorDashboard({
         const memo = memoByKey.get(key);
         const pagesMemorized = memo?.pagesMemorized ?? null;
         const pagesReviewed = memo?.pagesReviewed ?? null;
-        memorized += pagesMemorized ?? 0;
-        dailyReviewed += pagesReviewed ?? 0;
 
         const isNarrationDay = HALAQA_DAYS[date.getUTCDay()] === NARRATION_DAY;
         let sardPages: number | null = null;
@@ -242,7 +249,7 @@ export async function buildSupervisorDashboard({
           rate: attendanceTotal ? Math.round((present / attendanceTotal) * 1000) / 10 : 0,
         },
         cells,
-        totals: { memorized, dailyReviewed, sard, reviewTotal: dailyReviewed + sard },
+        totals: { memorized, dailyReviewed, sard: round1(sard), reviewTotal: round1(dailyReviewed + sard) },
       };
     });
 
@@ -271,10 +278,10 @@ export async function buildSupervisorDashboard({
       students,
       halaqaTotals: {
         studentsCount: students.length,
-        memorized: halaqaMemorized,
-        dailyReviewed: halaqaDailyReviewed,
-        sard: halaqaSard,
-        reviewTotal: halaqaDailyReviewed + halaqaSard,
+        memorized: round1(halaqaMemorized),
+        dailyReviewed: round1(halaqaDailyReviewed),
+        sard: round1(halaqaSard),
+        reviewTotal: round1(halaqaDailyReviewed + halaqaSard),
       },
     };
   });
@@ -285,9 +292,9 @@ export async function buildSupervisorDashboard({
     summary: {
       totalStudents: summaryStudents,
       totalTeachers: summaryTeacherIds.size,
-      totalMemorized: summaryMemorized,
-      totalReview: summaryReview,
-      totalSardIndependent: summarySard,
+      totalMemorized: round1(summaryMemorized),
+      totalReview: round1(summaryReview),
+      totalSardIndependent: round1(summarySard),
     },
     halaqat: halaqaReports,
   };

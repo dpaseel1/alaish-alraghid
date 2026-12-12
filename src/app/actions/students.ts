@@ -84,6 +84,14 @@ async function resolveOperatorHalaqa(formData: FormData) {
   return { user, halaqa };
 }
 
+/** المقاعد المتبقية في حلقة لها حد أقصى لعدد الطالبات (maxStudents)، أو null إن لم يُحدَّد لها حد */
+async function remainingSeats(halaqaId: string): Promise<number | null> {
+  const halaqa = await db.halaqa.findUnique({ where: { id: halaqaId }, select: { maxStudents: true } });
+  if (!halaqa?.maxStudents) return null;
+  const current = await db.student.count({ where: { halaqaId, isActive: true } });
+  return Math.max(0, halaqa.maxStudents - current);
+}
+
 export async function createStudentAction(
   _prev: StudentActionState | undefined,
   formData: FormData
@@ -108,6 +116,10 @@ export async function createStudentAction(
 
   const { ok, user } = await assertHalaqaAccess(parsed.data.halaqaId);
   if (!ok) return { error: "لا تملكين صلاحية الإضافة لهذه الحلقة" };
+
+  if ((await remainingSeats(parsed.data.halaqaId)) === 0) {
+    return { error: "اكتمل عدد طالبات هذه الحلقة. عدّلي الحد الأقصى من صفحة تعديل الحلقة إن أردتِ الإضافة" };
+  }
 
   const student = await db.student.create({
     data: {
@@ -309,6 +321,10 @@ export async function moveStudentAction(
   const { ok: targetOk, user } = await assertHalaqaAccess(targetHalaqaId);
   if (!targetOk) return { error: "لا تملكين صلاحية النقل إلى هذه الحلقة" };
 
+  if ((await remainingSeats(targetHalaqaId)) === 0) {
+    return { error: "اكتمل عدد طالبات الحلقة المستهدفة، لا يمكن النقل إليها" };
+  }
+
   const [sourceHalaqa, targetHalaqa] = await Promise.all([
     db.halaqa.findUnique({ where: { id: student.halaqaId }, select: { name: true } }),
     db.halaqa.findUnique({ where: { id: targetHalaqaId }, select: { name: true } }),
@@ -377,6 +393,7 @@ export async function importStudentsAction(
   const importRowSchema = studentSchema.omit({ halaqaId: true, currentQuota: true });
   const failures: { row: number; message: string }[] = [];
   let successCount = 0;
+  let seatsLeft = await remainingSeats(halaqaId);
 
   // خلايا Excel الرقمية (مثل رقم الهوية) تُقرأ كأرقام JS لا كنصوص، فتُحوَّل لنص هنا
   // كي تتوافق مع مخططات zod التي تتوقع نصوصًا (نفس ما يُدخله المستخدم يدويًا من نموذج HTML)
@@ -399,6 +416,11 @@ export async function importStudentsAction(
       continue;
     }
 
+    if (seatsLeft !== null && seatsLeft <= 0) {
+      failures.push({ row: i + 2, message: "لم تُضَف: اكتمل عدد طالبات الحلقة" });
+      continue;
+    }
+
     await db.student.create({
       data: {
         name: parsed.data.name,
@@ -413,6 +435,7 @@ export async function importStudentsAction(
       },
     });
     successCount++;
+    if (seatsLeft !== null) seatsLeft--;
   }
 
   await logAudit({
@@ -501,8 +524,11 @@ export async function submitWeeklyDataAction(
       return { error: "الرجاء اختيار تاريخ صحيح من أيام انعقاد الحلقة ولا يتجاوز اليوم الحالي" };
     }
     const targetDate = entryDateValid ? entryDate : today;
+    if (halaqa.endDate && targetDate.getTime() > halaqa.endDate.getTime()) {
+      return { error: "انتهت هذه الحلقة، ولا يمكن إدخال بيانات بعد تاريخ نهايتها" };
+    }
 
-    await db.attendanceLog.upsert({
+    const targetLog = await db.attendanceLog.upsert({
       where: { halaqaId_date: { halaqaId: halaqa.id, date: targetDate } },
       create: {
         halaqaId: halaqa.id,
@@ -512,7 +538,13 @@ export async function submitWeeklyDataAction(
         submittedAt: new Date(),
       },
       update: { dataSubmitted: true, submittedAt: new Date() },
+      include: { studentAttendance: { select: { studentId: true, status: true } } },
     });
+    // الطالبة المسجّل غيابها في هذا اليوم لا تُحسب لها أوجه النصاب الموحّد (سابقًا كانت تُضاف لكل الطالبات
+    // حتى الغائبات، فتتضخم أرقام الحفظ والإحصائيات)
+    const absentIds = new Set(
+      targetLog.studentAttendance.filter((a) => a.status !== "PRESENT").map((a) => a.studentId)
+    );
 
     const uniformQuotaRaw = String(formData.get("quota") ?? "").trim();
     const uniformQuotaNormalized = uniformQuotaRaw ? normalizeDecimal(uniformQuotaRaw).trim() : "";
@@ -549,11 +581,13 @@ export async function submitWeeklyDataAction(
         }
       }
 
-      entries.push({ student, pages: sharedPages, quota, pagesReviewed });
+      const isAbsent = absentIds.has(student.id);
+      entries.push({ student, pages: isAbsent ? 0 : sharedPages, quota, pagesReviewed: isAbsent ? 0 : pagesReviewed });
     }
 
     for (const { student, pages, quota, pagesReviewed } of entries) {
-      if (pages > 0 || pagesReviewed > 0) {
+      if (pages > 0 || pagesReviewed > 0 || absentIds.has(student.id)) {
+        // للغائبة: يُصفَّر سجل اليوم إن وُجد (يصحّح الإجمالي تلقائيًا بمقدار الفرق) مع حفظ النصاب
         await upsertMemorizationDelta({
           studentId: student.id,
           date: targetDate,
@@ -578,8 +612,9 @@ export async function submitWeeklyDataAction(
     const weekOffset = parseWeekOffset(formData.get("weekOffset"));
 
     // إعادة تحقق مستقلة عن العميل: الأيام القابلة للتعديل = أيام انعقاد الحلقة ∩ (اليوم الحالي فما قبل)
+    // ولا يتجاوز تاريخ نهاية الحلقة إن انتهت (الحلقة المنتهية مقفلة عن الإدخال بعد نهايتها)
     const editableDates = getValidHalaqaDates(halaqa.days, weekOffset)
-      .filter((t) => t <= today.getTime())
+      .filter((t) => t <= today.getTime() && (!halaqa.endDate || t <= halaqa.endDate.getTime()))
       .map((t) => new Date(t));
     if (editableDates.length === 0) {
       return { error: "لا يوجد يوم من أيام انعقاد الحلقة قابل للتعديل ضمن هذا الأسبوع" };
@@ -921,6 +956,7 @@ export async function toggleStudentAttendanceAction(
   if (Number.isNaN(date.getTime())) return;
   if (!scheduledDays.has(HALAQA_DAYS[date.getUTCDay()])) return; // منع التلاعب بتواريخ خارج أيام انعقاد الحلقة
   if (date.getTime() > riyadhToday().getTime()) return; // منع تحضير يوم مستقبلي لم يحن بعد
+  if (student.halaqa.endDate && date.getTime() > student.halaqa.endDate.getTime()) return; // الحلقة منتهية
 
   const attendanceLog = await db.attendanceLog.upsert({
     where: { halaqaId_date: { halaqaId: student.halaqaId, date } },
@@ -996,6 +1032,7 @@ export async function toggleStudentRecitationAction(studentId: string, recited: 
   const weekStart = riyadhWeekStart(Math.max(-260, Math.trunc(weekOffset)));
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+  if (student.halaqa.endDate && weekStart.getTime() > student.halaqa.endDate.getTime()) return; // الحلقة منتهية
 
   const existing = await db.weeklyRecitation.findUnique({
     where: { studentId_weekStart: { studentId, weekStart } },

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
@@ -118,6 +118,7 @@ export async function activateCertificateTemplateAction(templateId: string) {
     message: `فعّلت قالب الشهادة "${template.name}"`,
   });
 
+  updateTag("certificate-template");
   revalidatePath("/certificates/template");
   revalidatePath("/certificates");
 }

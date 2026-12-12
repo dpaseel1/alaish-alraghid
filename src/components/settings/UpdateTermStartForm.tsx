@@ -5,11 +5,12 @@ import { updateTermStartAction, type SettingsActionState } from "@/app/actions/s
 
 const initialState: SettingsActionState = {};
 
-function toDateInputValue(d: Date) {
-  return d.toISOString().slice(0, 10);
+// getSiteSettings مخزّنة بـ unstable_cache التي تُرجع التواريخ كنصوص بعد التخزين، فيُقبل النص والتاريخ معًا
+function toDateInputValue(d: Date | string) {
+  return new Date(d).toISOString().slice(0, 10);
 }
 
-export function UpdateTermStartForm({ termStartDate }: { termStartDate?: Date | null }) {
+export function UpdateTermStartForm({ termStartDate }: { termStartDate?: Date | string | null }) {
   const [state, formAction, pending] = useActionState(updateTermStartAction, initialState);
 
   return (

@@ -8,6 +8,8 @@ import { z } from "zod";
 import { logAudit } from "@/lib/audit";
 import { HALAQA_CATEGORIES } from "@/lib/halaqaCategory";
 import { HALAQA_DAYS } from "@/lib/halaqaDays";
+import { normalizeDigits } from "@/lib/numbers";
+import { riyadhToday } from "@/lib/timezone";
 import type { HalaqaCategory } from "@/generated/prisma/client";
 
 const halaqaSchema = z.object({
@@ -21,6 +23,14 @@ const halaqaSchema = z.object({
   trackId: z.string().optional().nullable(),
   days: z.array(z.enum(HALAQA_DAYS)).default([]),
   endDate: z.string().optional().nullable(),
+  quota: z.string().trim().max(200, "النصاب طويل جدًا").optional().nullable(),
+  maxStudents: z.preprocess(
+    (v) => (typeof v === "string" ? normalizeDigits(v).trim() : v),
+    z.union([
+      z.literal("").transform(() => null),
+      z.coerce.number().int("عدد الطالبات يجب أن يكون رقمًا صحيحًا").min(1, "عدد الطالبات يجب أن يكون 1 على الأقل").max(1000, "عدد الطالبات كبير جدًا"),
+    ]).nullable()
+  ),
 });
 
 export type HalaqaActionState = { error?: string; success?: string };
@@ -40,13 +50,15 @@ export async function createHalaqaAction(
     trackId: formData.get("trackId") || null,
     days: formData.getAll("days"),
     endDate: formData.get("endDate") || null,
+    quota: formData.get("quota") || null,
+    maxStudents: formData.get("maxStudents") ?? null,
   });
 
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "بيانات غير صحيحة" };
   }
 
-  const { name, time, category, teacherId, supervisorName, days, endDate } = parsed.data;
+  const { name, time, category, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
   const recitationEnabled = formData.get("recitationEnabled") === "on";
   const uniformQuota = formData.get("uniformQuota") === "on";
 
@@ -82,6 +94,8 @@ export async function createHalaqaAction(
       recitationEnabled,
       uniformQuota,
       endDate: endDate ? new Date(endDate) : null,
+      quota: quota || null,
+      maxStudents: maxStudents ?? null,
       order: (maxOrder._max.order ?? -1) + 1,
     },
   });
@@ -117,6 +131,8 @@ export async function updateHalaqaAction(
     trackId: formData.get("trackId") || null,
     days: formData.getAll("days"),
     endDate: formData.get("endDate") || null,
+    quota: formData.get("quota") || null,
+    maxStudents: formData.get("maxStudents") ?? null,
   });
 
   if (!parsed.success) {
@@ -129,7 +145,7 @@ export async function updateHalaqaAction(
     return { error: "لا تملكين صلاحية تعديل هذه الحلقة" };
   }
 
-  const { name, time, category, teacherId, supervisorName, days, endDate } = parsed.data;
+  const { name, time, category, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
   const recitationEnabled = formData.get("recitationEnabled") === "on";
   const uniformQuota = formData.get("uniformQuota") === "on";
 
@@ -137,6 +153,15 @@ export async function updateHalaqaAction(
     const existing = await db.halaqa.findUnique({ where: { teacherId } });
     if (existing && existing.id !== halaqaId) {
       return { error: "هذه المعلمة مرتبطة بحلقة أخرى بالفعل" };
+    }
+  }
+
+  if (maxStudents) {
+    const currentStudents = await db.student.count({ where: { halaqaId, isActive: true } });
+    if (currentStudents > maxStudents) {
+      return {
+        error: `في الحلقة حاليًا ${currentStudents} طالبة، وهذا أكثر من الحد الأقصى المُدخَل (${maxStudents})`,
+      };
     }
   }
 
@@ -155,6 +180,8 @@ export async function updateHalaqaAction(
       recitationEnabled,
       uniformQuota,
       endDate: endDate ? new Date(endDate) : null,
+      quota: quota || null,
+      maxStudents: maxStudents ?? null,
     },
   });
 
@@ -270,4 +297,59 @@ export async function deleteHalaqaAction(
   revalidatePath("/halaqat");
   revalidatePath("/");
   revalidatePath("/tracks", "layout");
+}
+
+/** إنهاء الحلقة: يُضبط تاريخ نهايتها على اليوم، فتُقفل عن إدخال أي بيانات بعده ويُتاح تقريرها الختامي */
+export async function endHalaqaAction(halaqaId: string): Promise<HalaqaActionState> {
+  const user = await requireRole("ADMIN", "SUPERVISOR");
+  const halaqa = await db.halaqa.findUnique({ where: { id: halaqaId } });
+  if (!halaqa) return { error: "الحلقة غير موجودة" };
+  if (user.role === "SUPERVISOR" && halaqa.trackId !== user.supervisedTrackId) {
+    return { error: "لا تملكين صلاحية إنهاء هذه الحلقة" };
+  }
+
+  const today = riyadhToday();
+  await db.halaqa.update({ where: { id: halaqaId }, data: { endDate: today } });
+
+  await logAudit({
+    actor: user,
+    action: "HALAQA_END",
+    targetType: "Halaqa",
+    targetId: halaqaId,
+    targetLabel: halaqa.name,
+    message: `أنهت الحلقة بتاريخ ${today.toISOString().slice(0, 10)}`,
+  });
+
+  revalidatePath(`/halaqat/${halaqaId}`);
+  revalidatePath("/halaqat");
+  revalidatePath("/students");
+  revalidatePath("/statistics");
+  redirect(`/halaqat/${halaqaId}/final-report`);
+}
+
+/** إعادة فتح حلقة منتهية: يُمسح تاريخ نهايتها فتعود متاحة لإدخال البيانات */
+export async function reopenHalaqaAction(halaqaId: string): Promise<HalaqaActionState> {
+  const user = await requireRole("ADMIN", "SUPERVISOR");
+  const halaqa = await db.halaqa.findUnique({ where: { id: halaqaId } });
+  if (!halaqa) return { error: "الحلقة غير موجودة" };
+  if (user.role === "SUPERVISOR" && halaqa.trackId !== user.supervisedTrackId) {
+    return { error: "لا تملكين صلاحية تعديل هذه الحلقة" };
+  }
+
+  await db.halaqa.update({ where: { id: halaqaId }, data: { endDate: null } });
+
+  await logAudit({
+    actor: user,
+    action: "HALAQA_REOPEN",
+    targetType: "Halaqa",
+    targetId: halaqaId,
+    targetLabel: halaqa.name,
+    message: "أعادت فتح الحلقة بعد إنهائها",
+  });
+
+  revalidatePath(`/halaqat/${halaqaId}`);
+  revalidatePath("/halaqat");
+  revalidatePath("/students");
+  revalidatePath("/statistics");
+  return { success: "تمت إعادة فتح الحلقة" };
 }

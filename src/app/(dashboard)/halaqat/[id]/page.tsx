@@ -6,6 +6,7 @@ import { RevealNationalId } from "@/components/teachers/RevealNationalId";
 import { Avatar } from "@/components/ui/Avatar";
 import { DeleteHalaqaButton } from "@/components/halaqat/DeleteHalaqaButton";
 import { ToggleHalaqaActiveButton } from "@/components/halaqat/ToggleHalaqaActiveButton";
+import { EndHalaqaButton } from "@/components/halaqat/EndHalaqaButton";
 import { StudentNumbersRow } from "@/components/students/StudentNumbersRow";
 import { HALAQA_DAYS, HALAQA_DAY_LABELS, type HalaqaDay } from "@/lib/halaqaDays";
 import { riyadhFullWeekDays, riyadhToday } from "@/lib/timezone";
@@ -94,6 +95,8 @@ export default async function HalaqaDetailPage({
     }
   }
 
+  const isEnded = !!halaqa.endDate && halaqa.endDate.getTime() <= today.getTime();
+
   const ATTENDANCE_BADGE_CLASS: Record<StudentAttendanceStatus, string> = {
     PRESENT: "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400",
     ABSENT_EXCUSED: "bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400",
@@ -111,6 +114,11 @@ export default async function HalaqaDetailPage({
                 مؤرشفة
               </span>
             )}
+            {isEnded && (
+              <span className="rounded-full px-2.5 py-1 text-xs font-medium bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400">
+                منتهية
+              </span>
+            )}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             {halaqa.time}
@@ -125,9 +133,24 @@ export default async function HalaqaDetailPage({
               </>
             )}
           </p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            عدد الطالبات: {halaqa.students.length}
+            {halaqa.maxStudents ? ` من ${halaqa.maxStudents}` : ""}
+            {halaqa.quota && ` · النصاب: ${halaqa.quota}`}
+            {halaqa.endDate && ` · تاريخ النهاية: ${halaqa.endDate.toISOString().slice(0, 10)}`}
+          </p>
         </div>
+        {canManage && (
+          <Link
+            href={`/halaqat/${halaqa.id}/final-report`}
+            className="rounded-lg bg-brand text-white px-4 py-2.5 text-sm font-medium hover:bg-brand-dark transition"
+          >
+            {isEnded ? "التقرير الختامي" : "تقرير الحضور حتى اليوم"}
+          </Link>
+        )}
         {canManage && (isAdminRole(user.role) || user.role === "SUPERVISOR") && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
+            <EndHalaqaButton halaqaId={halaqa.id} name={halaqa.name} isEnded={isEnded} />
             <Link
               href={`/halaqat/${halaqa.id}/edit`}
               className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition"

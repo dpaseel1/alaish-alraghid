@@ -60,6 +60,8 @@ export default async function EditHalaqaPage({
             recitationEnabled: halaqa.recitationEnabled,
             uniformQuota: halaqa.uniformQuota,
             endDate: halaqa.endDate ? halaqa.endDate.toISOString().slice(0, 10) : null,
+            quota: halaqa.quota,
+            maxStudents: halaqa.maxStudents,
           }}
         />
       </div>

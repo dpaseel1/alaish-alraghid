@@ -33,6 +33,8 @@ export function HalaqaForm({
     recitationEnabled?: boolean;
     uniformQuota?: boolean;
     endDate?: string | null;
+    quota?: string | null;
+    maxStudents?: number | null;
   };
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -91,6 +93,42 @@ export function HalaqaForm({
             </label>
           ))}
         </div>
+        <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+          اختاري يومًا واحدًا أو أكثر (إن لم تختاري شيئًا تُعتبر الحلقة من الأحد إلى الخميس)
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+            نصاب الحلقة (اختياري)
+          </label>
+          <input
+            name="quota"
+            defaultValue={initial?.quota ?? ""}
+            maxLength={200}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+            placeholder="مثال: تفسير جزء عمّ"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+            عدد الطالبات (الحد الأقصى، اختياري)
+          </label>
+          <input
+            type="number"
+            name="maxStudents"
+            min={1}
+            max={1000}
+            dir="ltr"
+            defaultValue={initial?.maxStudents ?? ""}
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+            placeholder="مثال: 50"
+          />
+        </div>
+        <p className="sm:col-span-2 text-xs text-slate-400 dark:text-slate-500 -mt-2">
+          عند تحديد عدد الطالبات، لا يمكن إضافة أو نقل طالبات للحلقة بعد اكتماله
+        </p>
       </div>
 
       <div>

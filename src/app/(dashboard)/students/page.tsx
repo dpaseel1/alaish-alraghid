@@ -24,7 +24,7 @@ function parseWeekOffsetParam(raw: string | undefined): number {
 /** يجلب بيانات أسبوع كاملة (لا اليوم فقط) لحلقة معيّنة: الحضور، الأوجه/النصاب/المراجعة لكل يوم انعقاد، والسرد الأسبوعي.
  *  weekOffset بالأسابيع نسبةً للأسبوع الحالي (0 = الحالي، -1 = الأسبوع الماضي، ...) لتدارك أسبوع فات */
 async function buildWeekWorkspace(
-  halaqa: { id: string; days: string[]; students: { id: string }[] },
+  halaqa: { id: string; days: string[]; endDate: Date | null; students: { id: string }[] },
   weekOffset = 0
 ) {
   const today = riyadhToday();
@@ -32,7 +32,10 @@ async function buildWeekWorkspace(
   const fullWeek = riyadhFullWeekDays(weekOffset);
   const weekDayDates = (
     scheduledDays ? fullWeek.filter((d) => scheduledDays.has(HALAQA_DAYS[d.getUTCDay()])) : fullWeek.slice(0, 5)
-  ).filter((d) => weekOffset < 0 || d.getTime() <= today.getTime());
+  )
+    .filter((d) => weekOffset < 0 || d.getTime() <= today.getTime())
+    // الحلقة المنتهية لا تُعرض فيها أيام بعد تاريخ نهايتها (مقفلة عن الإدخال)
+    .filter((d) => !halaqa.endDate || d.getTime() <= halaqa.endDate.getTime());
   const weekDays = weekDayDates.map((d) => ({
     iso: d.toISOString().slice(0, 10),
     label: HALAQA_DAY_LABELS[HALAQA_DAYS[d.getUTCDay()] as HalaqaDay],
@@ -92,6 +95,16 @@ async function buildWeekWorkspace(
     weekPagesReviewed,
     alreadySubmitted,
   };
+}
+
+/** تنبيه بأن الحلقة انتهت - يظهر فوق شبكة الإدخال، لأن أيام ما بعد النهاية تُخفى منها */
+function EndedHalaqaNotice({ endDate }: { endDate: Date | null }) {
+  if (!endDate || endDate.getTime() > riyadhToday().getTime()) return null;
+  return (
+    <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-700 dark:text-amber-400 text-sm px-4 py-3">
+      انتهت هذه الحلقة بتاريخ {endDate.toISOString().slice(0, 10)}، ولا يمكن إدخال بيانات بعد هذا التاريخ.
+    </div>
+  );
 }
 
 function WeekNavigator({
@@ -229,6 +242,7 @@ export default async function StudentsPage({
                   </p>
                 )}
               </div>
+              <EndedHalaqaNotice endDate={halaqa.endDate} />
               {workspace && (
                 <WeekNavigator
                   weekOffset={weekOffset}
@@ -404,6 +418,7 @@ export default async function StudentsPage({
                     </p>
                   )}
                 </div>
+                <EndedHalaqaNotice endDate={selectedHalaqa.endDate} />
                 <WeekNavigator
                   weekOffset={weekOffset}
                   weekDays={supervisorWorkspace.weekDays}

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser, requireRole } from "@/lib/session";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
@@ -156,6 +156,7 @@ export async function updateLogoAction(
     message: "حدّثت شعار الموقع",
   });
 
+  updateTag("app-settings");
   revalidatePath("/", "layout");
   return { success: "تم تحديث شعار الموقع بنجاح" };
 }
@@ -193,6 +194,7 @@ export async function updateTermStartAction(
     message: "حدّثت تاريخ بداية الفصل الدراسي الحالي",
   });
 
+  updateTag("app-settings");
   revalidatePath("/settings");
   revalidatePath("/supervisor-dashboard");
   return { success: "تم تحديث تاريخ بداية الفصل بنجاح" };
@@ -216,5 +218,6 @@ export async function removeLogoAction() {
     message: "أزالت شعار الموقع",
   });
 
+  updateTag("app-settings");
   revalidatePath("/", "layout");
 }

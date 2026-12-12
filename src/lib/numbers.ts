@@ -17,3 +17,8 @@ export function normalizeDigits(value: string): string {
 export function normalizeDecimal(value: string): string {
   return normalizeDigits(value).replace(/[,،٫]/g, ".");
 }
+
+/** تقريب لخانة عشرية واحدة - يمنع ظهور أرقام مثل 12.499999999 الناتجة عن جمع الكسور العشرية (أنصاف وأرباع الأوجه) */
+export function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}

@@ -1,6 +1,7 @@
 import "server-only";
 import * as XLSX from "xlsx";
 import { db } from "@/lib/db";
+import { riyadhToday } from "@/lib/timezone";
 import type { StaffAttendanceStatus, User } from "@/generated/prisma/client";
 import { STUDENT_ATTENDANCE_LABELS } from "@/lib/studentAttendance";
 import { ROLE_LABELS } from "@/components/layout/nav-items";
@@ -70,11 +71,17 @@ export async function resolveExportScope(
     halaqaWhere.id = params.halaqaId;
   }
 
-  const toDate = params.to ? new Date(params.to) : new Date();
-  toDate.setHours(23, 59, 59, 999);
-  const fromDate = params.from ? new Date(params.from) : new Date(toDate);
-  if (!params.from) fromDate.setDate(fromDate.getDate() - 30);
-  fromDate.setHours(0, 0, 0, 0);
+  // التواريخ مخزّنة كمنتصف ليل UTC ليوم الرياض، فالحدود تُحسب بـ UTC (لا بالتوقيت المحلي للسيرفر الذي كان يُزيح المدى بيوم)
+  const parseDay = (raw: string | null | undefined) => {
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    const d = new Date(`${raw}T00:00:00.000Z`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const toDate = parseDay(params.to) ?? riyadhToday();
+  toDate.setUTCHours(23, 59, 59, 999);
+  const fromDate = parseDay(params.from) ?? new Date(toDate);
+  if (!parseDay(params.from)) fromDate.setUTCDate(fromDate.getUTCDate() - 30);
+  fromDate.setUTCHours(0, 0, 0, 0);
 
   return { ok: true, halaqaWhere, fromDate, toDate };
 }

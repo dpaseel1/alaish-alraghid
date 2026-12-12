@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { riyadhToday, riyadhWeekDays } from "@/lib/timezone";
 import { HALAQA_DAYS } from "@/lib/halaqaDays";
+import { round1 } from "@/lib/numbers";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { TrendChart } from "@/components/statistics/TrendChart";
 import { MemorizationChart } from "@/components/reports/MemorizationChart";
@@ -53,7 +54,14 @@ export default async function StatisticsPage() {
   const [halaqat, students, memorizationRecords, attendanceRecords, submittedTodayLogs] = await Promise.all([
     db.halaqa.findMany({
       where: halaqaScope,
-      select: { id: true, name: true, trackId: true, track: { select: { name: true } }, days: true },
+      select: {
+        id: true,
+        name: true,
+        trackId: true,
+        track: { select: { name: true, type: true } },
+        days: true,
+        endDate: true,
+      },
       orderBy: { name: "asc" },
     }),
     db.student.findMany({
@@ -62,7 +70,7 @@ export default async function StatisticsPage() {
     }),
     db.memorizationRecord.findMany({
       where: { date: { gte: rangeStart }, student: { isActive: true, halaqa: halaqaScope } },
-      select: { date: true, pagesMemorized: true },
+      select: { date: true, pagesMemorized: true, student: { select: { halaqaId: true } } },
     }),
     db.studentAttendance.findMany({
       where: {
@@ -77,12 +85,19 @@ export default async function StatisticsPage() {
     }),
   ]);
 
+  // حلقات مسارات الحفظ (أو بلا مسار) فقط: في مسارات المراجعة/التلاوة/التفسير خانة "الأوجه" تعني أوجه مراجعة أو
+  // تلاوة أو تفسير، فدمجها مع الحفظ كان يضخّم "متوسط الأوجه المحفوظة" واتجاه الحفظ الأسبوعي
+  const hifzHalaqaIds = new Set(
+    halaqat.filter((h) => !h.track || h.track.type === "HIFZ").map((h) => h.id)
+  );
+
   // ===== بطاقات KPI =====
   const totalStudents = students.length;
-  const avgPages = totalStudents
-    ? Math.round((students.reduce((sum, s) => sum + s.memorizedPagesTotal, 0) / totalStudents) * 10) / 10
+  const hifzStudents = students.filter((s) => hifzHalaqaIds.has(s.halaqaId));
+  const avgPages = hifzStudents.length
+    ? round1(hifzStudents.reduce((sum, s) => sum + s.memorizedPagesTotal, 0) / hifzStudents.length)
     : 0;
-  const totalReviewedPages = students.reduce((sum, s) => sum + s.reviewedPagesTotal, 0);
+  const totalReviewedPages = round1(students.reduce((sum, s) => sum + s.reviewedPagesTotal, 0));
 
   const last30Start = new Date(today);
   last30Start.setUTCDate(last30Start.getUTCDate() - 29);
@@ -95,16 +110,14 @@ export default async function StatisticsPage() {
 
   const submittedTodaySet = new Set(submittedTodayLogs.map((l) => l.halaqaId));
   const todayCode = HALAQA_DAYS[today.getUTCDay()];
-  const submittedHalaqatToday = halaqat.filter((h) => {
+  // حلقة منتهية (تاريخ نهايتها قبل اليوم) لا تنعقد اليوم، فلا تُحسب ضمن "لم تُسجّل بيانات اليوم"
+  const scheduledToday = halaqat.filter((h) => {
+    if (h.endDate && h.endDate.getTime() < today.getTime()) return false;
     const scheduledDays = h.days.length > 0 ? new Set(h.days) : null;
-    const isScheduledToday = scheduledDays ? scheduledDays.has(todayCode) : today.getUTCDay() <= 4;
-    return isScheduledToday && submittedTodaySet.has(h.id);
+    return scheduledDays ? scheduledDays.has(todayCode) : today.getUTCDay() <= 4;
   });
-  const unsubmittedHalaqatToday = halaqat.filter((h) => {
-    const scheduledDays = h.days.length > 0 ? new Set(h.days) : null;
-    const isScheduledToday = scheduledDays ? scheduledDays.has(todayCode) : today.getUTCDay() <= 4;
-    return isScheduledToday && !submittedTodaySet.has(h.id);
-  });
+  const submittedHalaqatToday = scheduledToday.filter((h) => submittedTodaySet.has(h.id));
+  const unsubmittedHalaqatToday = scheduledToday.filter((h) => !submittedTodaySet.has(h.id));
 
   // ===== اتجاه الأداء عبر الوقت (12 أسبوعًا) =====
   const weekBuckets: { start: Date; label: string }[] = Array.from({ length: WEEKS_COUNT }, (_, i) => {
@@ -118,6 +131,7 @@ export default async function StatisticsPage() {
   const attendanceTotalPerWeek = new Map<string, number>();
 
   for (const r of memorizationRecords) {
+    if (!hifzHalaqaIds.has(r.student.halaqaId)) continue;
     const key = weekStartUTC(r.date).toISOString();
     pagesPerWeek.set(key, (pagesPerWeek.get(key) ?? 0) + r.pagesMemorized);
   }
@@ -129,7 +143,7 @@ export default async function StatisticsPage() {
 
   const performanceTrend = weekBuckets.map((w) => ({
     label: w.label,
-    value: pagesPerWeek.get(w.start.toISOString()) ?? 0,
+    value: round1(pagesPerWeek.get(w.start.toISOString()) ?? 0),
   }));
 
   const attendanceTrend = weekBuckets.map((w) => {
@@ -144,14 +158,14 @@ export default async function StatisticsPage() {
   for (const s of students) {
     pagesByHalaqa.set(s.halaqaId, (pagesByHalaqa.get(s.halaqaId) ?? 0) + s.memorizedPagesTotal);
   }
-  const halaqaChartData = halaqat.map((h) => ({ name: h.name, value: pagesByHalaqa.get(h.id) ?? 0 }));
+  const halaqaChartData = halaqat.map((h) => ({ name: h.name, value: round1(pagesByHalaqa.get(h.id) ?? 0) }));
 
   const pagesByTrack = new Map<string, number>();
   for (const h of halaqat) {
     const trackName = h.track?.name ?? "بدون مسار";
     pagesByTrack.set(trackName, (pagesByTrack.get(trackName) ?? 0) + (pagesByHalaqa.get(h.id) ?? 0));
   }
-  const trackChartData = Array.from(pagesByTrack.entries()).map(([name, value]) => ({ name, value }));
+  const trackChartData = Array.from(pagesByTrack.entries()).map(([name, value]) => ({ name, value: round1(value) }));
 
   return (
     <div className="space-y-6">
@@ -165,7 +179,7 @@ export default async function StatisticsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard label="الطالبات النشطات" value={totalStudents} icon={<BookIcon className="h-6 w-6" />} />
         <StatCard
-          label="متوسط الأوجه المحفوظة/طالبة"
+          label="متوسط الأوجه المحفوظة/طالبة (مسارات الحفظ)"
           value={avgPages}
           icon={<TrophyIcon className="h-6 w-6" />}
         />
@@ -215,7 +229,7 @@ export default async function StatisticsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
           <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">
-            اتجاه الأداء (الأوجه المحفوظة أسبوعيًا)
+            اتجاه الحفظ (الأوجه المحفوظة أسبوعيًا في مسارات الحفظ)
           </h2>
           <TrendChart data={performanceTrend} lineName="الأوجه المحفوظة" />
         </div>
@@ -228,15 +242,15 @@ export default async function StatisticsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
           <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">
-            مقارنة إجمالي الأوجه المحفوظة حسب الحلقة
+            مقارنة إجمالي الأوجه حسب الحلقة
           </h2>
-          <MemorizationChart data={halaqaChartData} barName="إجمالي الأوجه المحفوظة" />
+          <MemorizationChart data={halaqaChartData} barName="إجمالي الأوجه" />
         </div>
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
           <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">
-            مقارنة إجمالي الأوجه المحفوظة حسب المسار
+            مقارنة إجمالي الأوجه حسب المسار
           </h2>
-          <MemorizationChart data={trackChartData} barName="إجمالي الأوجه المحفوظة" color="#0369a1" />
+          <MemorizationChart data={trackChartData} barName="إجمالي الأوجه" color="#0369a1" />
         </div>
       </div>
     </div>
