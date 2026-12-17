@@ -181,7 +181,7 @@ export function HalaqaForm({
         <legend className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
           نوع الحلقة
         </legend>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {HALAQA_KINDS.map((k) => (
             <label
               key={k}
@@ -196,7 +196,7 @@ export function HalaqaForm({
           ))}
         </div>
         <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
-          يحدد في أي ملف إحصائيات تظهر الحلقة: حلقات القرآن لها ملف مستقل عن البرامج الأخرى
+          يحدد في أي ملف إحصائيات تظهر الحلقة: لكل نوع إحصائياته وملف تصديره المستقل
         </p>
       </fieldset>
 

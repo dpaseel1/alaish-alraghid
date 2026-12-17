@@ -122,10 +122,11 @@ model Program {
 
 // ============ الحلقات ============
 
-// نوع الحلقة: يحدد في أي ملف إحصائيات/تصدير تظهر (حلقات القرآن مستقلة عن التفسير وبرامج العيش الرغيد الأخرى)
+// نوع الحلقة: يحدد في أي ملف إحصائيات/تصدير تظهر (قرآن / تفسير / برامج أخرى - كل نوع مستقل)
 enum HalaqaKind {
   QURAN // حلقة قرآن (حفظ/مراجعة/تلاوة)
-  OTHER // برامج أخرى (تفسير وغيره)
+  TAFSIR // حلقة تفسير
+  OTHER // برامج العيش الرغيد الأخرى
 }
 
 enum HalaqaCategory {
@@ -139,7 +140,7 @@ model Halaqa {
   name         String
   time         String // وقت الحلقة (نص حر، مثل: بعد صلاة العصر)
   category     HalaqaCategory? // تصنيف الحلقة: أمهات/فتيات/أطفال
-  kind         HalaqaKind      @default(QURAN) // قرآن أو برامج أخرى: يُختار عند إنشاء الحلقة ويفصل إحصائياتها وتصديرها
+  kind         HalaqaKind      @default(QURAN) // قرآن / تفسير / برامج أخرى: يُختار عند إنشاء الحلقة ويفصل إحصائياتها وتصديرها
   isActive     Boolean         @default(true)
   teacherId    String?         @unique
   teacher      User?           @relation("TeacherHalaqa", fields: [teacherId], references: [id])

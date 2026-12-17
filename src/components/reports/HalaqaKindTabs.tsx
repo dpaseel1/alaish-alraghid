@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HALAQA_KINDS, HALAQA_KIND_LABELS } from "@/lib/halaqaKind";
 import type { HalaqaKind } from "@/generated/prisma/client";
 
-/** تبويبا "حلقات القرآن / البرامج الأخرى": إحصائيات كل نوع مستقلة عن الآخر. تحافظ على باقي معاملات الرابط */
+/** تبويبات "حلقات القرآن / حلقات التفسير / البرامج الأخرى": إحصائيات كل نوع مستقلة. تحافظ على باقي معاملات الرابط */
 export function HalaqaKindTabs({
   current,
   basePath,

@@ -111,7 +111,7 @@ export async function buildSupervisorDashboard({
   user: User;
   halaqaId?: string | null;
   trackId?: string | null;
-  /** حلقات القرآن أو البرامج الأخرى فقط (بدونه: كل الحلقات) */
+  /** نوع واحد فقط: قرآن / تفسير / برامج أخرى (بدونه: كل الحلقات) */
   kind?: HalaqaKind | null;
   from: Date;
   to: Date;

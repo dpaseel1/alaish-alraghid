@@ -34,7 +34,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const kind = parseHalaqaKind((await searchParams).kind);
 
-  // إحصائيات حلقات القرآن مستقلة عن البرامج الأخرى (التفسير وغيره)؛ المعلمة ترى حلقتها فقط أيًّا كان نوعها
+  // إحصائيات كل نوع (قرآن / تفسير / برامج أخرى) مستقلة؛ المعلمة ترى حلقتها فقط أيًّا كان نوعها
   const halaqaScope: Record<string, unknown> = { isActive: true };
   if (user.role !== "TEACHER") halaqaScope.kind = kind;
   if (user.role === "SUPERVISOR") {

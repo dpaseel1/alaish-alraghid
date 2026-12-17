@@ -5,11 +5,12 @@ import { Noto_Naskh_Arabic } from "next/font/google";
 import { DownloadIcon } from "@/components/icons";
 import type { SupervisorDashboardData } from "@/lib/supervisorDashboard";
 import type { HalaqaKind } from "@/generated/prisma/client";
+import { HALAQA_KIND_FILE_PREFIX } from "@/lib/halaqaKind";
 
 // خط ملف حلقات القرآن: النيل غير متوفر في Google Fonts، فالبديل المعتمد نوتو نسخ عريض
 const naskh = Noto_Naskh_Arabic({ weight: "700", subsets: ["arabic"], preload: false });
 
-/** حلقات القرآن تُصدَّر بالتصميم المفصّل (A4 أفقي، صفحة لكل حلقة)، والبرامج الأخرى بالتصدير العام - كل نوع في ملف مستقل */
+/** حلقات القرآن تُصدَّر بالتصميم المفصّل (A4 أفقي، صفحة لكل حلقة)، والتفسير والبرامج الأخرى بالتصدير العام - كل نوع في ملف مستقل */
 export function SupervisorDashboardExportButton({ data, kind }: { data: SupervisorDashboardData; kind: HalaqaKind }) {
   const [busy, setBusy] = useState(false);
 
@@ -21,7 +22,7 @@ export function SupervisorDashboardExportButton({ data, kind }: { data: Supervis
         await downloadQuranDashboardPdf(data, naskh.style.fontFamily);
       } else {
         const { downloadSupervisorDashboardPdf } = await import("@/lib/exportSupervisorDashboardPdf");
-        await downloadSupervisorDashboardPdf(data, "البرامج_الأخرى");
+        await downloadSupervisorDashboardPdf(data, HALAQA_KIND_FILE_PREFIX[kind]);
       }
     } catch (err) {
       console.error("Supervisor dashboard PDF export failed:", err);
