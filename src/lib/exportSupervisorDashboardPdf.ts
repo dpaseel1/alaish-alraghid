@@ -63,6 +63,34 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
     y = MARGIN;
   }
 
+  /** روابط داخلية (الملف تفاعلي): الصفحة الهدف قد لا تُعرف إلا بعد رسم ما بعدها، فتُحفظ وتُضاف في النهاية */
+  type LinkTarget = { kind: "page"; page: number } | { kind: "halaqa"; index: number } | { kind: "notes" };
+  const links: { page: number; x: number; y: number; w: number; h: number; to: LinkTarget }[] = [];
+  const halaqaStartPage: number[] = [];
+  let notesStartPage = 0;
+  const addLink = (x: number, yy: number, w: number, h: number, to: LinkTarget) =>
+    links.push({ page: pageCount, x, y: yy, w, h, to });
+
+  /** زر تنقل صغير أعلى يسار الصفحة؛ يرجّع عرضه لوضع الزر التالي بجانبه */
+  function navButton(label: string, to: LinkTarget, xLeft: number) {
+    ctx.font = `700 15px ${FONT_STACK}`;
+    const w = ctx.measureText(label).width + 24;
+    const h = 30;
+    const top = 14;
+    ctx.fillStyle = "#f5f9fd";
+    ctx.strokeStyle = "#cfdceb";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(xLeft, top, w, h, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#1d5f95";
+    ctx.textAlign = "center";
+    ctx.fillText(label, xLeft + w / 2, top + h / 2 + 1);
+    addLink(xLeft, top, w, h, to);
+    return w;
+  }
+
   function flushPage() {
     const imgData = canvas.toDataURL("image/jpeg", 0.95);
     pdf.addImage(imgData, "JPEG", 0, 0, PAGE_W, PAGE_H);
@@ -159,6 +187,9 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
   function renderHalaqaSection(h: HalaqaReport) {
     flushPage();
     startPage();
+    halaqaStartPage.push(pageCount);
+    const navW = navButton("↩ الملخص", { kind: "page", page: 1 }, MARGIN);
+    navButton("التنبيهات", { kind: "notes" }, MARGIN + navW + 10);
 
     ctx.fillStyle = "#0f172a";
     ctx.font = `700 26px ${FONT_STACK}`;
@@ -249,12 +280,166 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
     ctx.font = `400 18px ${FONT_STACK}`;
     ctx.fillStyle = "#94a3b8";
     ctx.fillText("لا توجد حلقات مطابقة لخيارات التصفية الحالية", PAGE_W - MARGIN, y + 20);
+  } else {
+    navButton("الملاحظات والتنبيهات ←", { kind: "notes" }, MARGIN);
+    drawSummaryTable();
   }
 
+  // الترتيب: الملخص ← صفحات الحلقات ← الملاحظات والتنبيهات
   for (const h of data.halaqat) {
     renderHalaqaSection(h);
   }
+  if (data.halaqat.length > 0) renderNotes();
 
   flushPage();
+  for (const l of links) {
+    const page =
+      l.to.kind === "page" ? l.to.page : l.to.kind === "notes" ? notesStartPage : halaqaStartPage[l.to.index];
+    if (!page) continue;
+    pdf.setPage(l.page);
+    pdf.link(l.x, l.y, l.w, l.h, { pageNumber: page });
+  }
+
+  /** جدول ملخص الحلقات في الصفحة الأولى؛ كل صف ينقل لصفحة الحلقة */
+  function drawSummaryTable() {
+    const cols = [
+      { label: "الحلقة", w: 300 },
+      { label: "المعلمة", w: 330 },
+      { label: "عدد الطالبات", w: 150 },
+      { label: "نسبة حضور الطالبات", w: 200 },
+      { label: "التزام المعلمة", w: 200 },
+      { label: "الحالة", w: 200 },
+    ];
+    const tableW = cols.reduce((a, c) => a + c.w, 0);
+    const scale = (PAGE_W - MARGIN * 2) / tableW;
+    cols.forEach((c) => (c.w *= scale));
+    const rowH = Math.min(BODY_ROW_H, (PAGE_H - MARGIN - 40 - y) / (data.halaqat.length + 1));
+    const fontPx = Math.max(10, Math.min(15, rowH * 0.5));
+    const cell = (left: number, w: number, fill: string) => {
+      ctx.fillStyle = fill;
+      ctx.fillRect(left, y, w, rowH);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, y, w, rowH);
+    };
+    let x = PAGE_W - MARGIN;
+    ctx.font = `700 ${fontPx}px ${FONT_STACK}`;
+    for (const c of cols) {
+      cell(x - c.w, c.w, "#eef4fa");
+      ctx.fillStyle = "#c0392b";
+      ctx.textAlign = "center";
+      ctx.fillText(c.label, x - c.w / 2, y + rowH / 2 + 1);
+      x -= c.w;
+    }
+    y += rowH;
+    data.halaqat.forEach((h, i) => {
+      const vals = [
+        h.name,
+        h.teacherName ?? "—",
+        String(h.students.length),
+        h.hasData ? `${h.studentsRate}%` : "—",
+        `${h.teacherAttendance.rate}%`,
+        h.hasData ? "مُدخلة" : "لم تُدخل بياناتها",
+      ];
+      let cx = PAGE_W - MARGIN;
+      ctx.font = `700 ${fontPx}px ${FONT_STACK}`;
+      cols.forEach((c, ci) => {
+        cell(cx - c.w, c.w, i % 2 ? "#f4f4f4" : "#ffffff");
+        ctx.fillStyle = ci === 0 ? "#1d5f95" : ci === 5 && !h.hasData ? "#c0392b" : "#222222";
+        if (ci <= 1) {
+          ctx.textAlign = "right";
+          ctx.fillText(truncateToWidth(ctx, vals[ci], c.w - 12), cx - 6, y + rowH / 2 + 1);
+        } else {
+          ctx.textAlign = "center";
+          ctx.fillText(vals[ci], cx - c.w / 2, y + rowH / 2 + 1);
+        }
+        cx -= c.w;
+      });
+      addLink(MARGIN, y, PAGE_W - MARGIN * 2, rowH, { kind: "halaqa", index: i });
+      y += rowH;
+    });
+    ctx.font = `400 14px ${FONT_STACK}`;
+    ctx.fillStyle = "#666666";
+    ctx.textAlign = "center";
+    ctx.fillText("اضغطي على أي حلقة للانتقال لصفحتها، وفي كل صفحة زر للرجوع للملخص", PAGE_W / 2, y + 18);
+  }
+
+  /** صفحة الملاحظات والأسئلة ونواقص البيانات (بعد صفحات الحلقات)، تكمل في صفحات تالية عند الامتلاء */
+  function renderNotes() {
+    const short = (iso: string) => `${dayLabelForIso(iso)} ${displayDate(iso)}`;
+    const notes = data.halaqat.flatMap((h) => h.notes.map((n) => `${h.name} (${short(n.dateIso)}): ${n.text}`));
+    const questions = data.halaqat.flatMap((h) =>
+      h.questions.map((q) => `${h.name} — ${h.teacherName ?? ""} (${short(q.dateIso)}): ${q.text}`)
+    );
+    const errors: string[] = [];
+    for (const h of data.halaqat) {
+      if (!h.hasData) {
+        errors.push(`${h.name}: لم تُدخل بياناتها في هذه الفترة`);
+        continue;
+      }
+      for (const d of h.meetingDates) {
+        const state = h.dayStates.find((st) => st.dateIso === d)?.state;
+        if (state === "CANCELLED" || state === "TEACHER_ABSENT") continue;
+        const missing = h.students.filter((st) => st.cells.find((c) => c.dateIso === d)?.status === "NO_DATA").length;
+        if (missing === h.students.length && missing > 0) errors.push(`${h.name}: ${short(d)} لم تُدخل بياناته`);
+        else if (missing > 0) errors.push(`${h.name}: ${short(d)} — ${missing} طالبة بلا تحضير`);
+      }
+    }
+
+    const notesPageStart = () => {
+      flushPage();
+      startPage();
+      navButton("↩ الملخص", { kind: "page", page: 1 }, MARGIN);
+      ctx.fillStyle = "#1d5f95";
+      ctx.font = `700 30px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.fillText(notesStartPage ? "الملاحظات والتنبيهات (تابع)" : "الملاحظات والتنبيهات", PAGE_W / 2, y + 16);
+      y += 50;
+    };
+    notesPageStart();
+    notesStartPage = pageCount;
+
+    const LINE_H = 24;
+    const wrap = (text: string, maxW: number) => {
+      const out: string[] = [];
+      let line = "";
+      for (const word of text.split(/\s+/)) {
+        const next = line ? `${line} ${word}` : word;
+        if (ctx.measureText(next).width > maxW && line) {
+          out.push(line);
+          line = word;
+        } else line = next;
+      }
+      if (line) out.push(line);
+      return out;
+    };
+    const section = (title: string, items: string[], empty: string) => {
+      if (y + 70 > PAGE_H - MARGIN) notesPageStart();
+      ctx.font = `700 20px ${FONT_STACK}`;
+      ctx.fillStyle = "#c0392b";
+      ctx.textAlign = "right";
+      ctx.fillText(title, PAGE_W - MARGIN, y + 12);
+      y += 34;
+      ctx.font = `400 16px ${FONT_STACK}`;
+      const list = items.length ? items : [empty];
+      for (const item of list) {
+        for (const [li, line] of wrap(item, PAGE_W - MARGIN * 2 - 30).entries()) {
+          if (y + LINE_H > PAGE_H - MARGIN) {
+            notesPageStart();
+            ctx.font = `400 16px ${FONT_STACK}`;
+          }
+          ctx.fillStyle = items.length ? "#222222" : "#94a3b8";
+          ctx.textAlign = "right";
+          ctx.fillText(li === 0 ? `• ${line}` : line, PAGE_W - MARGIN - (li === 0 ? 0 : 18), y + 10);
+          y += LINE_H;
+        }
+      }
+      y += 20;
+    };
+    section("ملاحظات المعلمات", notes, "لا توجد ملاحظات");
+    section("الأسئلة العامة", questions, "لا توجد أسئلة");
+    section("أخطاء ونواقص البيانات", errors, "لا توجد أخطاء");
+  }
+
   pdf.save(`${filePrefix}_${fileDate(data.from)}_${fileDate(data.to)}.pdf`);
 }
