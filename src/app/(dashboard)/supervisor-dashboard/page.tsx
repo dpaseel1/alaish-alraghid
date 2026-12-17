@@ -76,7 +76,7 @@ export default async function SupervisorDashboardPage({
     db.halaqa.findMany({
       where: { ...trackScopeForSelect, isActive: true, kind },
       select: { id: true, name: true },
-      orderBy: { name: "asc" },
+      orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
     }),
     buildSupervisorDashboard({ user, halaqaId, trackId, kind, from: fromDate, to: toDate }),
   ]);

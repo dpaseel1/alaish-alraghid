@@ -67,7 +67,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         days: true,
         endDate: true,
       },
-      orderBy: { name: "asc" },
+      orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
     }),
     db.student.findMany({
       where: { isActive: true, halaqa: halaqaScope },

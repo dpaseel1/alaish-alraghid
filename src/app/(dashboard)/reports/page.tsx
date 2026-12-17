@@ -51,7 +51,7 @@ export default async function ReportsPage({
     db.halaqa.findMany({
       where: { ...halaqaScope, isActive: true },
       select: { id: true, name: true },
-      orderBy: { name: "asc" },
+      orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
     }),
     db.halaqa.findMany({
       where: {
@@ -67,7 +67,7 @@ export default async function ReportsPage({
           select: { id: true, name: true },
         },
       },
-      orderBy: { name: "asc" },
+      orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
     }),
     db.studentAttendance.findMany({
       where: absenteesWhere,

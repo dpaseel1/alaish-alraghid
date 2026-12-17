@@ -102,7 +102,7 @@ export async function buildStudentsRows(halaqaWhere: HalaqaWhere) {
         orderBy: { name: "asc" },
       },
     },
-    orderBy: { name: "asc" },
+    orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
   });
 
   const rows: Record<string, string | number>[] = [];
