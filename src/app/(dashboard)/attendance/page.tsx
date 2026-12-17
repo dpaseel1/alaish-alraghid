@@ -8,6 +8,8 @@ import { LeaveRequestForm } from "@/components/attendance/LeaveRequestForm";
 import { LeaveRequestsTable } from "@/components/attendance/LeaveRequestsTable";
 import { ExportButton } from "@/components/export/ExportButton";
 import type { StaffAttendanceStatus } from "@/generated/prisma/client";
+import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
+import { parseHalaqaKind } from "@/lib/halaqaKind";
 
 const WEEKDAY_LABELS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
 
@@ -63,6 +65,7 @@ export default async function AttendancePage({
     staffFrom?: string;
     staffTo?: string;
     staffQuick?: string;
+    kind?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -70,7 +73,9 @@ export default async function AttendancePage({
   const isAdmin = isAdminRole(user.role);
   const canExportStudents = isAdmin || user.role === "SUPERVISOR";
   const canExportStaff = isAdmin || user.role === "SUPERVISOR";
-  const { from, to, staffFrom, staffTo, staffQuick: staffQuickParam } = await searchParams;
+  const { from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam } = await searchParams;
+  // تصدير حضور الطالبات مستقل لكل نوع حلقات (قرآن / تفسير / برامج أخرى)
+  const kind = parseHalaqaKind(kindParam);
 
   const today = riyadhToday();
   // لا تُعرض ولا تُحتسب أعمدة أيام مستقبلية لم تحن بعد ضمن أسبوع الطاقم الحالي
@@ -105,7 +110,7 @@ export default async function AttendancePage({
   exportDefaultFrom.setDate(exportDefaultFrom.getDate() - 30);
   const exportFrom = from || toIso(exportDefaultFrom);
   const exportTo = to || toIso(exportDefaultTo);
-  const exportQuery = new URLSearchParams({ from: exportFrom, to: exportTo }).toString();
+  const exportQuery = new URLSearchParams({ from: exportFrom, to: exportTo, kind }).toString();
   const thisWeekFrom = weekDays[0]?.iso ?? toIso(riyadhToday());
   const thisWeekTo = weekDays[weekDays.length - 1]?.iso ?? toIso(riyadhToday());
 
@@ -281,6 +286,7 @@ export default async function AttendancePage({
             method="get"
             className="flex flex-wrap items-end gap-4 mb-4"
           >
+            <input type="hidden" name="kind" value={kind} />
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">من تاريخ</label>
               <input
@@ -306,12 +312,13 @@ export default async function AttendancePage({
               تصفية
             </button>
             <a
-              href={`/attendance?from=${thisWeekFrom}&to=${thisWeekTo}`}
+              href={`/attendance?from=${thisWeekFrom}&to=${thisWeekTo}&kind=${kind}`}
               className="text-sm text-brand hover:underline px-2 py-2"
             >
               هذا الأسبوع
             </a>
           </form>
+          <HalaqaKindTabs current={kind} basePath="/attendance" params={{ from, to, staffFrom, staffTo, staffQuick: staffQuickParam }} />
           <div className="flex flex-wrap items-center gap-2">
             <ExportButton href={`/api/export/attendance?${exportQuery}`} label="تصدير الحضور الكامل" emphasize />
             <ExportButton

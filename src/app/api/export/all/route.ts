@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     halaqaId: searchParams.get("halaqaId") ?? undefined,
     from: searchParams.get("from") ?? undefined,
     to: searchParams.get("to") ?? undefined,
+    kind: searchParams.get("kind"),
   });
   if (!scope.ok) return new Response("لا تملكين صلاحية الوصول لهذه البيانات", { status: 403 });
 
@@ -37,5 +38,5 @@ export async function GET(request: Request) {
   }
 
   const buffer = rowsToXlsxBuffer(sheets);
-  return xlsxResponse(buffer, "تقرير شامل");
+  return xlsxResponse(buffer, `تقرير شامل${scope.kindSuffix}`);
 }

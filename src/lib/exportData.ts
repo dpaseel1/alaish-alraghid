@@ -5,6 +5,8 @@ import { riyadhToday } from "@/lib/timezone";
 import type { StaffAttendanceStatus, User } from "@/generated/prisma/client";
 import { STUDENT_ATTENDANCE_LABELS } from "@/lib/studentAttendance";
 import { ROLE_LABELS } from "@/components/layout/nav-items";
+import { HALAQA_KINDS, HALAQA_KIND_LABELS } from "@/lib/halaqaKind";
+import type { HalaqaKind } from "@/generated/prisma/client";
 
 type HalaqaWhere = Record<string, unknown>;
 type StaffWhere = Record<string, unknown>;
@@ -37,6 +39,8 @@ export function resolveStaffExportScope(user: User): { ok: true; staffWhere: Sta
 export type ExportScope = {
   ok: true;
   halaqaWhere: HalaqaWhere;
+  /** لاحقة اسم الملف حسب نوع الحلقات المصدَّرة (مثل " - حلقات القرآن")، أو "" لكل الأنواع */
+  kindSuffix: string;
   fromDate: Date;
   toDate: Date;
 };
@@ -48,9 +52,12 @@ export type ExportScope = {
  */
 export async function resolveExportScope(
   user: User,
-  params: { halaqaId?: string; from?: string; to?: string }
+  params: { halaqaId?: string; from?: string; to?: string; kind?: string | null }
 ): Promise<ExportScope | { ok: false }> {
   const halaqaWhere: HalaqaWhere = { isActive: true };
+  // كل نوع (قرآن / تفسير / برامج أخرى) يُصدَّر في ملف مستقل؛ بدون kind تُصدَّر كل الأنواع
+  const kind = params.kind && (HALAQA_KINDS as readonly string[]).includes(params.kind) ? (params.kind as HalaqaKind) : null;
+  if (kind) halaqaWhere.kind = kind;
   let restrictedId: string | undefined;
 
   if (user.role === "SUPERVISOR") {
@@ -83,7 +90,7 @@ export async function resolveExportScope(
   if (!parseDay(params.from)) fromDate.setUTCDate(fromDate.getUTCDate() - 30);
   fromDate.setUTCHours(0, 0, 0, 0);
 
-  return { ok: true, halaqaWhere, fromDate, toDate };
+  return { ok: true, halaqaWhere, fromDate, toDate, kindSuffix: kind ? ` - ${HALAQA_KIND_LABELS[kind]}` : "" };
 }
 
 export async function buildStudentsRows(halaqaWhere: HalaqaWhere) {

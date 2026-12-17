@@ -7,6 +7,8 @@ import { ExportButton } from "@/components/export/ExportButton";
 import { STUDENT_ATTENDANCE_LABELS } from "@/lib/studentAttendance";
 import { formatRiyadhDate } from "@/lib/dateFormat";
 import { round1 } from "@/lib/numbers";
+import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
+import { parseHalaqaKind } from "@/lib/halaqaKind";
 
 function toDateInputValue(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -15,12 +17,17 @@ function toDateInputValue(d: Date) {
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ halaqaId?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ halaqaId?: string; from?: string; to?: string; kind?: string }>;
 }) {
   const user = await requireRole("ADMIN", "SUPERVISOR");
   const params = await searchParams;
 
-  const halaqaScope = user.role === "SUPERVISOR" ? { trackId: user.supervisedTrackId ?? "__no_track__" } : {};
+  // كل نوع (قرآن / تفسير / برامج أخرى) له تقاريره وتصديره المستقل
+  const kind = parseHalaqaKind(params.kind);
+  const halaqaScope = {
+    kind,
+    ...(user.role === "SUPERVISOR" ? { trackId: user.supervisedTrackId ?? "__no_track__" } : {}),
+  };
 
   // كل التواريخ في القاعدة مخزّنة كمنتصف ليل UTC ليوم الرياض، فالتصفية تتم بتواريخ UTC مباشرة.
   // (سابقًا كانت setHours/setDate المحلية تُزيح المدى بيوم كامل حسب المنطقة الزمنية للسيرفر)
@@ -100,6 +107,7 @@ export default async function ReportsPage({
   }));
 
   const exportQuery = new URLSearchParams({
+    kind,
     ...(halaqaId ? { halaqaId } : {}),
     from: toDateInputValue(fromDate),
     to: toDateInputValue(toDate),
@@ -129,10 +137,13 @@ export default async function ReportsPage({
         </div>
       </div>
 
+      <HalaqaKindTabs current={kind} basePath="/reports" params={{ from: params.from, to: params.to }} />
+
       <form
         method="get"
         className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 shadow-sm flex flex-wrap items-end gap-4 print:hidden"
       >
+        <input type="hidden" name="kind" value={kind} />
         <div>
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">الحلقة</label>
           <select
