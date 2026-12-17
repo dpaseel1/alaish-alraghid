@@ -72,7 +72,12 @@ export default async function SupervisorDashboardPage({
   const [tracksForSelect, halaqatForSelect, data] = await Promise.all([
     user.role === "SUPERVISOR"
       ? Promise.resolve([])
-      : db.track.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      : // المسارات التي فيها حلقات نشطة من النوع المختار فقط (تبويب القرآن لا يعرض مسار التفسير، والعكس)
+        db.track.findMany({
+          where: { halaqat: { some: { kind, isActive: true } } },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
     db.halaqa.findMany({
       where: { ...trackScopeForSelect, isActive: true, kind },
       select: { id: true, name: true },
@@ -109,7 +114,7 @@ export default async function SupervisorDashboardPage({
       <HalaqaKindTabs
         current={kind}
         basePath="/supervisor-dashboard"
-        params={{ quick: params.quick, from: params.from, to: params.to, trackId: user.role !== "SUPERVISOR" ? trackId : undefined }}
+        params={{ quick: params.quick, from: params.from, to: params.to }}
       />
 
       <form
