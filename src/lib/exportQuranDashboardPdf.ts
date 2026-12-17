@@ -135,9 +135,23 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
     ctx.direction = "rtl";
     ctx.textBaseline = "middle";
   }
+  /** روابط داخلية للصفحة الحالية (الملف تفاعلي): تُضاف فوق صورة الصفحة عند تثبيتها */
+  let pageLinks: { x: number; y: number; w: number; h: number; page: number }[] = [];
   function flush() {
     if (pages > 1) pdf.addPage("a4", "landscape");
     pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, PAGE_W_MM, PAGE_H_MM);
+    for (const l of pageLinks) pdf.link(l.x, l.y, l.w, l.h, { pageNumber: l.page });
+    pageLinks = [];
+  }
+  const linkTo = (x: number, y: number, w: number, h: number, page: number) => pageLinks.push({ x, y, w, h, page });
+  /** زر تنقل صغير أعلى يسار الصفحة؛ يرجّع عرضه لوضع الزر التالي بجانبه */
+  function navButton(label: string, page: number, xLeft: number) {
+    ctx.font = font(8);
+    const w = ctx.measureText(label).width / S + 5;
+    roundRect(xLeft, MARGIN_TOP + 1, w, 5.6, C.kpiBg, C.kpiBorder, 1.2);
+    text(label, xLeft + w / 2, MARGIN_TOP + 3.9, { pt: 8, color: C.title });
+    linkTo(xLeft, MARGIN_TOP + 1, w, 5.6, page);
+    return w;
   }
 
   /** x بالمم من يسار الصفحة */
@@ -231,6 +245,10 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
   newPage();
   let y = pageTitle("لوحة الإشراف والمتابعة — حلقات القرآن");
   const halaqat = data.halaqat;
+  // أرقام الصفحات ثابتة: الملخص 1، ثم صفحة لكل حلقة، ثم الملاحظات والتنبيهات
+  const halaqaPage = (i: number) => 2 + i;
+  const notesPage = 2 + halaqat.length;
+  navButton("الملاحظات والتنبيهات ←", notesPage, MARGIN_X);
   const withData = halaqat.filter((h) => h.hasData);
   const allStudents = halaqat.reduce((a, h) => a + h.students.length, 0);
   const totalAtt = halaqat.reduce(
@@ -315,18 +333,24 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
       if (faded && ci > 3) return;
       rect(cx - c.w, y, c.w, sumRowH, bg);
       const v = vals[ci];
-      if (ci <= 1) text(v.t, cx - 1.2, y + sumRowH / 2, { pt: sumPt, align: "right", maxW: c.w - 2.4, color: v.color });
+      if (ci <= 1) text(v.t, cx - 1.2, y + sumRowH / 2, { pt: sumPt, align: "right", maxW: c.w - 2.4, color: ci === 0 ? C.title : v.color });
       else text(v.t, cx - c.w / 2, y + sumRowH / 2, { pt: sumPt, color: v.color });
       cx -= c.w;
     });
     ctx.globalAlpha = 1;
+    linkTo(MARGIN_X, y, CONTENT_W, sumRowH, halaqaPage(i));
     y += sumRowH;
   });
+  text("اضغطي على أي حلقة للانتقال لصفحتها، وفي كل صفحة زر للرجوع للملخص", PAGE_W_MM / 2, y + 3, { pt: 7.5, color: C.sub });
   legend();
 
-  // ================= الصفحة 2: ملاحظات وأسئلة وأخطاء =================
+  // ================= صفحة لكل حلقة =================
+  for (const h of halaqat) renderHalaqa(h);
+
+  // ================= بعد الحلقات: الملاحظات والأسئلة والتنبيهات =================
   newPage();
   y = pageTitle("الملاحظات والأسئلة والأخطاء");
+  navButton("↩ الملخص", 1, MARGIN_X);
   const notes = halaqat.flatMap((h) => h.notes.map((n) => `${h.name} (${dayLabel(n.dateIso)} ${shortDate(n.dateIso)}): ${n.text}`));
   const questions = halaqat.flatMap((h) => h.questions.map((q) => ({ who: `${h.name} — ${h.teacherName ?? ""}`, d: q.dateIso, t: q.text })));
   const errors: string[] = [];
@@ -362,6 +386,7 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
         legend();
         newPage();
         y = pageTitle("الملاحظات والأسئلة والأخطاء (تابع)");
+        navButton("↩ الملخص", 1, MARGIN_X);
         continue;
       }
       // تجهيز الأسطر مع الالتفاف
@@ -403,8 +428,6 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
   listBox("أخطاء ونواقص البيانات", errors, C.notesBg, C.notesBorder, "لا توجد أخطاء");
   legend();
 
-  // ================= صفحة لكل حلقة =================
-  for (const h of halaqat) renderHalaqa(h);
 
   flush();
   pdf.save(`حلقات_القرآن_${fileDate(data.from)}_${fileDate(data.to)}.pdf`);
@@ -412,6 +435,8 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
   function renderHalaqa(h: HalaqaReport) {
     newPage();
     let yy = pageTitle(h.name);
+    const navW = navButton("↩ الملخص", 1, MARGIN_X);
+    navButton("التنبيهات", 2 + halaqat.length, MARGIN_X + navW + 1.5);
 
     // سطر المعلمة وحضورها
     const held = h.dayStates.filter((d) => d.state === "HELD").length;

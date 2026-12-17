@@ -25,30 +25,27 @@ const STAFF_ATTENDANCE_LABELS: Record<StaffAttendanceStatus, string> = {
   LEAVE: "إجازة",
 };
 
-/** تُنشئ/تحدّث سجل حضور المستخدمة نفسها ليوم ضمن أيام انعقاد حلقتها هذا الأسبوع (المعلمة)، أو الأحد-الخميس افتراضيًا (المشرفة، أو معلمة بلا أيام محددة) */
+/** تُنشئ/تحدّث سجل حضور المستخدمة نفسها لأي يوم سابق (أو اليوم) من أيام انعقاد حلقتها (المعلمة)، أو الأحد-الخميس افتراضيًا (المشرفة، أو معلمة بلا أيام محددة) */
 export async function toggleStaffAttendanceAction(dateIso: string, status: StaffAttendanceStatus) {
   const user = await requireRole("TEACHER", "SUPERVISOR");
   // الإجازة لا تُضبط ذاتيًا، بل تلقائيًا فقط عند موافقة المديرة/المشرفة على طلب إجازة
   if (status === "LEAVE" || !STAFF_ATTENDANCE_STATUSES.includes(status)) return;
 
-  const date = new Date(dateIso);
-  const fullWeek = riyadhFullWeekDays();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return;
+  const date = new Date(`${dateIso}T00:00:00.000Z`);
   const today = riyadhToday();
+  if (Number.isNaN(date.getTime()) || date.getTime() > today.getTime()) return; // لا يوم مستقبلي لم يحن بعد
+  // أي أسبوع سابق مسموح (لتعديل السجلات القديمة)، بحد أقصى 5 سنوات للخلف كما في صفحة الطالبات
+  if (date.getTime() < riyadhFullWeekDays(-260)[0].getTime()) return;
 
-  let validDays: Date[];
+  let allowedDays: Set<string>;
   if (user.role === "TEACHER") {
     const halaqa = await db.halaqa.findUnique({ where: { teacherId: user.id }, select: { days: true } });
-    const scheduledDays = halaqa && halaqa.days.length > 0 ? new Set(halaqa.days) : null;
-    validDays = scheduledDays
-      ? fullWeek.filter((d) => scheduledDays.has(HALAQA_DAYS[d.getUTCDay()]))
-      : fullWeek.slice(0, 5);
+    allowedDays = new Set(halaqa && halaqa.days.length > 0 ? halaqa.days : HALAQA_DAYS.slice(0, 5));
   } else {
-    validDays = fullWeek.slice(0, 5);
+    allowedDays = new Set(HALAQA_DAYS.slice(0, 5));
   }
-  // لا يُسمح بتسجيل حضور ليوم مستقبلي لم يحن بعد
-  const validDates = validDays.filter((d) => d.getTime() <= today.getTime()).map((d) => d.getTime());
-
-  if (!validDates.includes(date.getTime())) return; // منع التلاعب بتواريخ خارج أيام حلقتها هذا الأسبوع أو بتواريخ مستقبلية
+  if (!allowedDays.has(HALAQA_DAYS[date.getUTCDay()])) return; // منع التلاعب بتواريخ خارج أيام حلقتها
 
   await db.staffAttendance.upsert({
     where: { userId_date: { userId: user.id, date } },

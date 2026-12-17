@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/export/ExportButton";
 import type { StaffAttendanceStatus } from "@/generated/prisma/client";
 import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
 import { parseHalaqaKind } from "@/lib/halaqaKind";
+import { displayDate } from "@/lib/displayDate";
 
 const WEEKDAY_LABELS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
 
@@ -66,6 +67,7 @@ export default async function AttendancePage({
     staffTo?: string;
     staffQuick?: string;
     kind?: string;
+    myWeek?: string;
   }>;
 }) {
   const user = await requireUser();
@@ -73,7 +75,9 @@ export default async function AttendancePage({
   const isAdmin = isAdminRole(user.role);
   const canExportStudents = isAdmin || user.role === "SUPERVISOR";
   const canExportStaff = isAdmin || user.role === "SUPERVISOR";
-  const { from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam } = await searchParams;
+  const { from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam, myWeek } = await searchParams;
+  // أسبوع "حضوري": الحالي افتراضيًا، أو أسبوع سابق (للتعديل على السجلات القديمة)، بحد أقصى 5 سنوات للخلف
+  const myWeekOffset = Math.min(0, Math.max(-260, Math.trunc(Number(myWeek ?? 0)) || 0));
   // تصدير حضور الطالبات مستقل لكل نوع حلقات (قرآن / تفسير / برامج أخرى)
   const kind = parseHalaqaKind(kindParam);
 
@@ -97,13 +101,18 @@ export default async function AttendancePage({
     myHalaqat.length > 0
       ? new Set(myHalaqat.flatMap((h) => (h.days.length > 0 ? h.days : HALAQA_DAYS.slice(0, 5))))
       : null;
-  const fullWeek = riyadhFullWeekDays();
+  const fullWeek = riyadhFullWeekDays(myWeekOffset);
   const myWeekDayDates = (
-    myScheduledDays ? fullWeek.filter((d) => myScheduledDays.has(HALAQA_DAYS[d.getUTCDay()])) : weekDayDates
+    myScheduledDays ? fullWeek.filter((d) => myScheduledDays.has(HALAQA_DAYS[d.getUTCDay()])) : fullWeek.slice(0, 5)
   ).filter((d) => d.getTime() <= today.getTime());
-  const myWeekDays = myScheduledDays
-    ? myWeekDayDates.map((d) => ({ iso: toIso(d), label: HALAQA_DAY_LABELS[HALAQA_DAYS[d.getUTCDay()]] }))
-    : weekDays;
+  const myWeekDays = myWeekDayDates.map((d) => ({ iso: toIso(d), label: HALAQA_DAY_LABELS[HALAQA_DAYS[d.getUTCDay()]] }));
+  const myWeekHref = (offset: number) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries({ from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam })) if (v) qs.set(k, v);
+    if (offset !== 0) qs.set("myWeek", String(offset));
+    const s = qs.toString();
+    return s ? `/attendance?${s}` : "/attendance";
+  };
 
   const exportDefaultTo = riyadhToday();
   const exportDefaultFrom = riyadhToday();
@@ -215,11 +224,30 @@ export default async function AttendancePage({
       {isStaff && (
         <>
           <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-            <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-1">حضوري هذا الأسبوع</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <h2 className="font-semibold text-slate-800 dark:text-slate-100">
+                {myWeekOffset === 0
+                  ? "حضوري هذا الأسبوع"
+                  : `حضوري — أسبوع سابق (${fullWeek[0] ? displayDate(fullWeek[0]) : ""} - ${fullWeek[6] ? displayDate(fullWeek[6]) : ""})`}
+              </h2>
+              <div className="flex items-center gap-2 text-sm">
+                <a href={myWeekHref(myWeekOffset - 1)} className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1 hover:bg-slate-50 dark:hover:bg-slate-700">
+                  → الأسبوع السابق
+                </a>
+                {myWeekOffset < 0 && (
+                  <>
+                    <a href={myWeekHref(myWeekOffset + 1)} className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1 hover:bg-slate-50 dark:hover:bg-slate-700">
+                      الأسبوع التالي ←
+                    </a>
+                    <a href={myWeekHref(0)} className="text-brand hover:underline px-1">الأسبوع الحالي</a>
+                  </>
+                )}
+              </div>
+            </div>
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
               {myScheduledDays
-                ? "سجّلي حضورك في أيام انعقاد حلقتك، ويمكنك تعديل السجل خلال الأسبوع الحالي"
-                : "سجّلي حضورك يوميًا، ويمكنك تعديل السجل خلال الأسبوع الحالي"}
+                ? "سجّلي حضورك في أيام انعقاد حلقتك، ويمكنك تعديل أي أسبوع سابق من أزرار التنقل"
+                : "سجّلي حضورك يوميًا، ويمكنك تعديل أي أسبوع سابق من أزرار التنقل"}
             </p>
             <StaffWeeklyGrid weekDays={myWeekDays} attendance={attendanceMap} />
           </div>
