@@ -8,6 +8,7 @@
 import type { HalaqaReport, StudentRow, SupervisorDashboardData } from "@/lib/supervisorDashboard";
 import { dayLabelForIso, cellText } from "@/lib/supervisorDashboardFormat";
 import { TRACK_TYPE_LABELS } from "@/lib/trackType";
+import { displayDate, fileDate } from "@/lib/displayDate";
 
 const PAGE_W = 1754;
 const PAGE_H = 1240;
@@ -96,7 +97,7 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
     chunkDates.forEach((dateIso) => {
       cols.push({
         width: dayColW,
-        headerLines: [dayLabelForIso(dateIso), dateIso],
+        headerLines: [dayLabelForIso(dateIso), displayDate(dateIso)],
         get: (s) => {
           const cell = s.cells.find((c) => c.dateIso === dateIso);
           return cell ? cellText(cell) : "—";
@@ -231,7 +232,7 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
 
   ctx.font = `400 18px ${FONT_STACK}`;
   ctx.fillStyle = "#64748b";
-  ctx.fillText(`من ${data.from} إلى ${data.to}`, PAGE_W - MARGIN, y + 10);
+  ctx.fillText(`من ${displayDate(data.from)} إلى ${displayDate(data.to)}`, PAGE_W - MARGIN, y + 10);
   y += 46;
 
   const s = data.summary;
@@ -255,5 +256,5 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
   }
 
   flushPage();
-  pdf.save(`${filePrefix}_${data.from}_${data.to}.pdf`);
+  pdf.save(`${filePrefix}_${fileDate(data.from)}_${fileDate(data.to)}.pdf`);
 }

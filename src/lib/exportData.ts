@@ -7,6 +7,7 @@ import { STUDENT_ATTENDANCE_LABELS } from "@/lib/studentAttendance";
 import { ROLE_LABELS } from "@/components/layout/nav-items";
 import { HALAQA_KINDS, HALAQA_KIND_LABELS } from "@/lib/halaqaKind";
 import type { HalaqaKind } from "@/generated/prisma/client";
+import { displayDate } from "@/lib/displayDate";
 
 type HalaqaWhere = Record<string, unknown>;
 type StaffWhere = Record<string, unknown>;
@@ -153,7 +154,7 @@ export async function buildAttendanceRows(
   return records.map((a) => ({
     "الطالبة": a.student.name,
     "الحلقة": a.attendanceLog.halaqa.name,
-    "التاريخ": a.attendanceLog.date.toISOString().slice(0, 10),
+    "التاريخ": displayDate(a.attendanceLog.date),
     "الحالة": STUDENT_ATTENDANCE_LABELS[a.status],
     "سبب الغياب": a.reason ?? "",
   }));
@@ -177,7 +178,7 @@ export async function buildGradesRows(halaqaWhere: HalaqaWhere, fromDate: Date, 
     "النصاب": g.quota,
     "الدرجة": g.grade,
     "من": g.maxGrade,
-    "تاريخ الاختبار": g.examDate.toISOString().slice(0, 10),
+    "تاريخ الاختبار": displayDate(g.examDate),
   }));
 }
 
@@ -209,7 +210,7 @@ export async function buildStaffAttendanceRows(staffWhere: StaffWhere, fromDate:
   return records.map((a) => ({
     "الاسم": a.user.name,
     "الصفة": ROLE_LABELS[a.user.role],
-    "التاريخ": a.date.toISOString().slice(0, 10),
+    "التاريخ": displayDate(a.date),
     "الحالة": STAFF_ATTENDANCE_LABELS[a.status],
     "ملاحظة": a.note ?? "",
   }));

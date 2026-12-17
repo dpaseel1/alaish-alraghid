@@ -6,6 +6,7 @@
  */
 import type { DayCell, HalaqaReport, StudentRow, SupervisorDashboardData } from "@/lib/supervisorDashboard";
 import { HALAQA_DAYS, HALAQA_DAY_LABELS, NARRATION_DAY } from "@/lib/halaqaDays";
+import { displayDate, fileDate } from "@/lib/displayDate";
 
 // ===== المقاسات (مم) والدقة =====
 const PAGE_W_MM = 297;
@@ -198,7 +199,7 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
 
   function pageTitle(title: string) {
     text(title, PAGE_W_MM / 2, MARGIN_TOP + 4.5, { pt: 24, color: C.title, maxW: CONTENT_W });
-    text(`الأسبوع: من ${data.from} إلى ${data.to}`, PAGE_W_MM / 2, MARGIN_TOP + 11, { pt: 9, color: C.sub });
+    text(`الأسبوع: من ${displayDate(data.from)} إلى ${displayDate(data.to)}`, PAGE_W_MM / 2, MARGIN_TOP + 11, { pt: 9, color: C.sub });
     return MARGIN_TOP + 15;
   }
 
@@ -406,7 +407,7 @@ export async function downloadQuranDashboardPdf(data: SupervisorDashboardData, f
   for (const h of halaqat) renderHalaqa(h);
 
   flush();
-  pdf.save(`حلقات_القرآن_${data.from}_${data.to}.pdf`);
+  pdf.save(`حلقات_القرآن_${fileDate(data.from)}_${fileDate(data.to)}.pdf`);
 
   function renderHalaqa(h: HalaqaReport) {
     newPage();
