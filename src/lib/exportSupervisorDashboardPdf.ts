@@ -36,7 +36,7 @@ type Col = {
   get: (s: StudentRow, index: number) => string;
 };
 
-export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardData) {
+export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardData, filePrefix = "لوحة_الإشراف") {
   const { jsPDF } = await import("jspdf");
 
   const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [PAGE_W, PAGE_H], compress: true });
@@ -255,5 +255,5 @@ export async function downloadSupervisorDashboardPdf(data: SupervisorDashboardDa
   }
 
   flushPage();
-  pdf.save(`لوحة_الإشراف_${data.from}_${data.to}.pdf`);
+  pdf.save(`${filePrefix}_${data.from}_${data.to}.pdf`);
 }

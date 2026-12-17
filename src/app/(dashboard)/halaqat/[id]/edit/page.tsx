@@ -53,6 +53,7 @@ export default async function EditHalaqaPage({
             name: halaqa.name,
             time: halaqa.time,
             category: halaqa.category,
+            kind: halaqa.kind,
             teacherId: halaqa.teacherId,
             supervisorName: halaqa.supervisorName,
             trackId: halaqa.trackId,

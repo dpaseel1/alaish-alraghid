@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { HALAQA_DAYS, DEFAULT_HALAQA_DAYS, HALAQA_DAY_LABELS, NARRATION_DAY, type HalaqaDay } from "@/lib/halaqaDays";
 import { riyadhToday } from "@/lib/timezone";
 import { round1 } from "@/lib/numbers";
-import type { TrackType, User } from "@/generated/prisma/client";
+import type { HalaqaKind, TrackType, User } from "@/generated/prisma/client";
 
 function toIso(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -35,9 +35,16 @@ function enumerateMeetingDates(days: string[], from: Date, to: Date): Date[] {
 
 export type DayCellStatus = "PRESENT" | "ABSENT_EXCUSED" | "ABSENT_UNEXCUSED" | "NO_DATA";
 
+/** حالة يوم الحلقة نفسه من سجل اليوم: انعقدت / اعتذار المعلمة / لا توجد حلقة، أو null إن لم يُفتح سجل لليوم */
+export type DayState = "HELD" | "TEACHER_ABSENT" | "CANCELLED" | null;
+
 export type DayCell = {
   dateIso: string;
   status: DayCellStatus;
+  dayState: DayState;
+  distinguished: boolean;
+  makeup: boolean;
+  late: boolean;
   pagesMemorized: number | null;
   pagesReviewed: number | null;
   isNarrationDay: boolean;
@@ -49,12 +56,26 @@ export type StudentRow = {
   name: string;
   attendance: { present: number; excused: number; unexcused: number; rate: number };
   cells: DayCell[];
+  /** سرد كل خميس ضمن المدى (مفتاحه تاريخ الخميس): عدد الأوجه إن سردت، 0 إن سُجّل أنها لم تسرد، null إن لم يُسجَّل شيء */
+  sardByThursday: Record<string, number | null>;
   totals: { memorized: number; dailyReviewed: number; sard: number; reviewTotal: number };
 };
 
 export type HalaqaReport = {
   id: string;
   name: string;
+  kind: HalaqaKind;
+  /** هل أُدخلت للحلقة أي بيانات (حضور أو حفظ) ضمن المدى */
+  hasData: boolean;
+  /** نسبة حضور الطالبات في الحلقة (مجموع الحضور / مجموع التحضير) */
+  studentsRate: number;
+  dayStates: { dateIso: string; state: DayState; substituteName: string | null }[];
+  notes: { dateIso: string; text: string }[];
+  questions: { dateIso: string; text: string }[];
+  absences: { excused: { name: string; dateIso: string; reason: string | null }[]; unexcused: { name: string; dateIso: string }[] };
+  lateArrivals: { name: string; dateIso: string }[];
+  newStudents: string[];
+  withdrawnStudents: string[];
   trackName: string | null;
   trackType: TrackType | null;
   teacherName: string | null;
@@ -83,36 +104,44 @@ export async function buildSupervisorDashboard({
   user,
   halaqaId,
   trackId,
+  kind,
   from,
   to,
 }: {
   user: User;
   halaqaId?: string | null;
   trackId?: string | null;
+  /** حلقات القرآن أو البرامج الأخرى فقط (بدونه: كل الحلقات) */
+  kind?: HalaqaKind | null;
   from: Date;
   to: Date;
 }): Promise<SupervisorDashboardData> {
   const trackScopeWhere = user.role === "SUPERVISOR" ? { trackId: user.supervisedTrackId ?? "__no_track__" } : trackId ? { trackId } : {};
 
+  const kindWhere = kind ? { kind } : {};
   const halaqat = await db.halaqa.findMany({
-    where: halaqaId ? { id: halaqaId, ...trackScopeWhere } : { isActive: true, ...trackScopeWhere },
+    where: halaqaId ? { id: halaqaId, ...trackScopeWhere, ...kindWhere } : { isActive: true, ...trackScopeWhere, ...kindWhere },
     select: {
       id: true,
       name: true,
+      kind: true,
       days: true,
       teacherId: true,
       teacher: { select: { id: true, name: true } },
       track: { select: { name: true, type: true } },
       students: {
-        where: { isActive: true },
         orderBy: { name: "asc" },
-        select: { id: true, name: true },
+        select: { id: true, name: true, isActive: true, createdAt: true },
       },
     },
     orderBy: [{ order: "asc" }, { name: "asc" }],
   });
 
-  const studentIds = halaqat.flatMap((h) => h.students.map((s) => s.id));
+  const halaqaIds = halaqat.map((h) => h.id);
+  const inactiveIds = halaqat.flatMap((h) => h.students.filter((s) => !s.isActive).map((s) => s.id));
+  const studentIds = halaqat.flatMap((h) => h.students.filter((s) => s.isActive).map((s) => s.id));
+  const rangeEnd = new Date(to);
+  rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 1); // نهاية اليوم الأخير (للطوابع الزمنية الكاملة)
   const teacherIds = [...new Set(halaqat.map((h) => h.teacherId).filter((id): id is string => !!id))];
 
   // نحسب مسبقًا التواريخ الفعلية لكل حلقة، لتفادي أي استعلام داخل الحلقة (N+1)
@@ -126,7 +155,7 @@ export async function buildSupervisorDashboard({
   const narrationDatesInRange = enumerateMeetingDates([NARRATION_DAY], from, to);
   const narrationWeekStarts = new Set<string>(narrationDatesInRange.map((d) => weekStartOf(d).toISOString()));
 
-  const [memoRecords, attendanceRecords, weeklyRecitations, staffAttendance] = await Promise.all([
+  const [memoRecords, attendanceRecords, weeklyRecitations, staffAttendance, dayLogs, withdrawals] = await Promise.all([
     studentIds.length > 0
       ? db.memorizationRecord.findMany({
           where: { studentId: { in: studentIds }, date: { gte: from, lte: to } },
@@ -136,7 +165,15 @@ export async function buildSupervisorDashboard({
     studentIds.length > 0
       ? db.studentAttendance.findMany({
           where: { studentId: { in: studentIds }, attendanceLog: { date: { gte: from, lte: to } } },
-          select: { studentId: true, status: true, attendanceLog: { select: { date: true } } },
+          select: {
+            studentId: true,
+            status: true,
+            reason: true,
+            distinguished: true,
+            makeup: true,
+            late: true,
+            attendanceLog: { select: { date: true } },
+          },
         })
       : Promise.resolve([]),
     studentIds.length > 0 && narrationWeekStarts.size > 0
@@ -151,7 +188,24 @@ export async function buildSupervisorDashboard({
           select: { userId: true, status: true },
         })
       : Promise.resolve([]),
+    halaqaIds.length > 0
+      ? db.attendanceLog.findMany({
+          where: { halaqaId: { in: halaqaIds }, date: { gte: from, lte: to } },
+          select: { halaqaId: true, date: true, teacherPresent: true, cancelled: true, substituteName: true, notes: true, question: true },
+          orderBy: { date: "asc" },
+        })
+      : Promise.resolve([]),
+    // المنسحبات: طالبات أُرشفن (حُذفن من الحلقة) خلال المدى - من سجل الحركات لأنه يحفظ وقت الأرشفة بدقة
+    inactiveIds.length > 0
+      ? db.auditLog.findMany({
+          where: { action: "STUDENT_DELETE", targetId: { in: inactiveIds }, createdAt: { gte: from, lt: rangeEnd } },
+          select: { targetId: true },
+        })
+      : Promise.resolve([]),
   ]);
+  const withdrawnIds = new Set(withdrawals.map((w) => w.targetId));
+  const dayLogByKey = new Map<string, (typeof dayLogs)[number]>();
+  for (const l of dayLogs) dayLogByKey.set(`${l.halaqaId}_${toIso(l.date)}`, l);
 
   const memoByKey = new Map<string, { pagesMemorized: number; pagesReviewed: number }>();
   // إجماليات كل طالبة من كل سجلاتها ضمن المدى، لا من خلايا أيام الانعقاد الحالية فقط: السجلات المُدخلة في يوم خارج
@@ -164,9 +218,9 @@ export async function buildSupervisorDashboard({
     t.reviewed += r.pagesReviewed;
     memoTotalsByStudent.set(r.studentId, t);
   }
-  const attendanceByKey = new Map<string, DayCellStatus>();
+  const attendanceByKey = new Map<string, (typeof attendanceRecords)[number]>();
   for (const a of attendanceRecords) {
-    attendanceByKey.set(`${a.studentId}_${toIso(a.attendanceLog.date)}`, a.status);
+    attendanceByKey.set(`${a.studentId}_${toIso(a.attendanceLog.date)}`, a);
   }
   const weeklyRecByKey = new Map<string, { recited: boolean; pagesRecorded: number }>();
   for (const w of weeklyRecitations) {
@@ -196,7 +250,19 @@ export async function buildSupervisorDashboard({
     let halaqaDailyReviewed = 0;
     let halaqaSard = 0;
 
-    const students: StudentRow[] = h.students.map((s) => {
+    const halaqaLogs = dayLogs.filter((l) => l.halaqaId === h.id);
+    const dayStateOf = (dateIso: string): DayState => {
+      const l = dayLogByKey.get(`${h.id}_${dateIso}`);
+      if (!l) return null;
+      return l.cancelled ? "CANCELLED" : l.teacherPresent ? "HELD" : "TEACHER_ABSENT";
+    };
+    const excusedList: HalaqaReport["absences"]["excused"] = [];
+    const unexcusedList: HalaqaReport["absences"]["unexcused"] = [];
+    const lateList: HalaqaReport["lateArrivals"] = [];
+    let hasData = false;
+
+    const activeStudents = h.students.filter((s) => s.isActive);
+    const students: StudentRow[] = activeStudents.map((s) => {
       let present = 0;
       let excused = 0;
       let unexcused = 0;
@@ -208,12 +274,21 @@ export async function buildSupervisorDashboard({
       const cells: DayCell[] = meetingDates.map((date) => {
         const dateIso = toIso(date);
         const key = `${s.id}_${dateIso}`;
-        const status = attendanceByKey.get(key) ?? "NO_DATA";
+        const att = attendanceByKey.get(key);
+        const status: DayCellStatus = att?.status ?? "NO_DATA";
         if (status === "PRESENT") present++;
-        else if (status === "ABSENT_EXCUSED") excused++;
-        else if (status === "ABSENT_UNEXCUSED") unexcused++;
+        else if (status === "ABSENT_EXCUSED") {
+          excused++;
+          excusedList.push({ name: s.name, dateIso, reason: att?.reason ?? null });
+        } else if (status === "ABSENT_UNEXCUSED") {
+          unexcused++;
+          unexcusedList.push({ name: s.name, dateIso });
+        }
+        if (att) hasData = true;
+        if (att?.status === "PRESENT" && att.late) lateList.push({ name: s.name, dateIso });
 
         const memo = memoByKey.get(key);
+        if (memo) hasData = true;
         const pagesMemorized = memo?.pagesMemorized ?? null;
         const pagesReviewed = memo?.pagesReviewed ?? null;
 
@@ -224,7 +299,18 @@ export async function buildSupervisorDashboard({
           sardPages = rec?.recited ? rec.pagesRecorded : 0;
         }
 
-        return { dateIso, status, pagesMemorized, pagesReviewed, isNarrationDay, sardPages };
+        return {
+          dateIso,
+          status,
+          dayState: dayStateOf(dateIso),
+          distinguished: att?.status === "PRESENT" && att.distinguished,
+          makeup: att?.status === "PRESENT" && att.makeup,
+          late: att?.status === "PRESENT" && att.late,
+          pagesMemorized,
+          pagesReviewed,
+          isNarrationDay,
+          sardPages,
+        };
       });
 
       // إجمالي السرد يُحسب من أسابيع الخميس ضمن المدى كاملةً (بمعزل عن أيام انعقاد الحلقة)، تفاديًا لتصفير السرد
@@ -232,6 +318,11 @@ export async function buildSupervisorDashboard({
       for (const weekIso of narrationWeekStarts) {
         const rec = weeklyRecByKey.get(`${s.id}_${weekIso}`);
         if (rec?.recited) sard += rec.pagesRecorded;
+      }
+      const sardByThursday: Record<string, number | null> = {};
+      for (const thu of narrationDatesInRange) {
+        const rec = weeklyRecByKey.get(`${s.id}_${weekStartOf(thu).toISOString()}`);
+        sardByThursday[toIso(thu)] = rec ? (rec.recited ? round1(rec.pagesRecorded) : 0) : null;
       }
 
       const attendanceTotal = present + excused + unexcused;
@@ -249,6 +340,7 @@ export async function buildSupervisorDashboard({
           rate: attendanceTotal ? Math.round((present / attendanceTotal) * 1000) / 10 : 0,
         },
         cells,
+        sardByThursday,
         totals: { memorized, dailyReviewed, sard: round1(sard), reviewTotal: round1(dailyReviewed + sard) },
       };
     });
@@ -259,9 +351,28 @@ export async function buildSupervisorDashboard({
     summarySard += halaqaSard;
     if (h.teacherId) summaryTeacherIds.add(h.teacherId);
 
+    const attSum = students.reduce(
+      (acc, st) => ({ present: acc.present + st.attendance.present, total: acc.total + st.attendance.present + st.attendance.excused + st.attendance.unexcused }),
+      { present: 0, total: 0 }
+    );
+    if (activeStudents.some((st) => memoTotalsByStudent.has(st.id))) hasData = true;
+
     return {
       id: h.id,
       name: h.name,
+      kind: h.kind,
+      hasData,
+      studentsRate: attSum.total ? Math.round((attSum.present / attSum.total) * 1000) / 10 : 0,
+      dayStates: meetingDates.map((d) => {
+        const dateIso = toIso(d);
+        return { dateIso, state: dayStateOf(dateIso), substituteName: dayLogByKey.get(`${h.id}_${dateIso}`)?.substituteName ?? null };
+      }),
+      notes: halaqaLogs.filter((l) => l.notes).map((l) => ({ dateIso: toIso(l.date), text: l.notes! })),
+      questions: halaqaLogs.filter((l) => l.question).map((l) => ({ dateIso: toIso(l.date), text: l.question! })),
+      absences: { excused: excusedList, unexcused: unexcusedList },
+      lateArrivals: lateList,
+      newStudents: activeStudents.filter((st) => st.createdAt >= from && st.createdAt < rangeEnd).map((st) => st.name),
+      withdrawnStudents: h.students.filter((st) => !st.isActive && withdrawnIds.has(st.id)).map((st) => st.name),
       trackName: h.track?.name ?? null,
       trackType: h.track?.type ?? null,
       teacherName: h.teacher?.name ?? null,

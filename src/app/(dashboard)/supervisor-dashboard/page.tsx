@@ -10,6 +10,8 @@ import { PrintButton } from "@/components/reports/PrintButton";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { BookIcon, TeacherIcon, ChartIcon, StatsIcon, TrophyIcon } from "@/components/icons";
 import { formatRiyadhDate } from "@/lib/dateFormat";
+import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
+import { parseHalaqaKind, HALAQA_KIND_LABELS } from "@/lib/halaqaKind";
 
 function toDateInputValue(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -18,12 +20,13 @@ function toDateInputValue(d: Date) {
 export default async function SupervisorDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ halaqaId?: string; trackId?: string; from?: string; to?: string; quick?: string }>;
+  searchParams: Promise<{ halaqaId?: string; trackId?: string; from?: string; to?: string; quick?: string; kind?: string }>;
 }) {
   const user = await requireRole("ADMIN", "SUPERVISOR");
   const params = await searchParams;
 
   const halaqaId = params.halaqaId || undefined;
+  const kind = parseHalaqaKind(params.kind);
   const trackId = user.role === "SUPERVISOR" ? user.supervisedTrackId ?? undefined : params.trackId || undefined;
 
   const quick = params.quick || (!params.from && !params.to ? "week" : undefined);
@@ -71,17 +74,18 @@ export default async function SupervisorDashboardPage({
       ? Promise.resolve([])
       : db.track.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.halaqa.findMany({
-      where: { ...trackScopeForSelect, isActive: true },
+      where: { ...trackScopeForSelect, isActive: true, kind },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    buildSupervisorDashboard({ user, halaqaId, trackId, from: fromDate, to: toDate }),
+    buildSupervisorDashboard({ user, halaqaId, trackId, kind, from: fromDate, to: toDate }),
   ]);
 
   function quickHref(q: string) {
     const qs = new URLSearchParams();
     if (halaqaId) qs.set("halaqaId", halaqaId);
     if (trackId && user.role !== "SUPERVISOR") qs.set("trackId", trackId);
+    qs.set("kind", kind);
     qs.set("quick", q);
     return `/supervisor-dashboard?${qs.toString()}`;
   }
@@ -97,15 +101,22 @@ export default async function SupervisorDashboardPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <SupervisorDashboardExportButton data={data} />
+          <SupervisorDashboardExportButton data={data} kind={kind} />
           <PrintButton />
         </div>
       </div>
+
+      <HalaqaKindTabs
+        current={kind}
+        basePath="/supervisor-dashboard"
+        params={{ quick: params.quick, from: params.from, to: params.to, trackId: user.role !== "SUPERVISOR" ? trackId : undefined }}
+      />
 
       <form
         method="get"
         className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-5 shadow-sm flex flex-wrap items-end gap-4 print:hidden"
       >
+        <input type="hidden" name="kind" value={kind} />
         {user.role !== "SUPERVISOR" && (
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">المسار</label>
@@ -191,7 +202,7 @@ export default async function SupervisorDashboardPage({
 
       {data.halaqat.length === 0 && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-8 text-center text-slate-400 dark:text-slate-500">
-          لا توجد حلقات مطابقة لخيارات التصفية الحالية
+          لا توجد حلقات من نوع «{HALAQA_KIND_LABELS[kind]}» مطابقة لخيارات التصفية الحالية
         </div>
       )}
 

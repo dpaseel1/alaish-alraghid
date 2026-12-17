@@ -995,7 +995,8 @@ export async function toggleStudentAttendanceAction(
         },
       },
       create: { attendanceLogId: attendanceLog.id, studentId, status, reason: newReason },
-      update: { status, reason: newReason },
+      // التميّز والتأخر والتعويض صفات للحاضرة فقط، فتُمسح عند تحويلها لغياب
+      update: { status, reason: newReason, ...(status !== "PRESENT" ? { distinguished: false, late: false, makeup: false } : {}) },
     });
   }
 
@@ -1175,3 +1176,113 @@ export async function importAttendanceExcelAction(
   return { successCount: presentIds.length, absentCount: absentIds.length, failures: [] };
 }
 
+
+
+/** يتحقق أن التاريخ يوم انعقاد صالح للحلقة: ليس مستقبليًا، ولا بعد نهايتها، ومن أيام انعقادها */
+function isValidMeetingDate(halaqa: { days: string[]; endDate: Date | null }, date: Date) {
+  if (Number.isNaN(date.getTime())) return false;
+  const scheduledDays = halaqa.days.length > 0 ? new Set(halaqa.days) : new Set<string>(DEFAULT_HALAQA_DAYS);
+  if (!scheduledDays.has(HALAQA_DAYS[date.getUTCDay()])) return false;
+  if (date.getTime() > riyadhToday().getTime()) return false;
+  if (halaqa.endDate && date.getTime() > halaqa.endDate.getTime()) return false;
+  return true;
+}
+
+const ATTENDANCE_DETAIL_LABELS = { distinguished: "متميزة", late: "متأخرة", makeup: "حضور تعويضي" } as const;
+export type AttendanceDetailField = keyof typeof ATTENDANCE_DETAIL_LABELS;
+
+/** تبديل صفة إضافية لحضور الطالبة في يوم معيّن (متميزة / متأخرة / تعويض). تُسجَّل الطالبة حاضرةً تلقائيًا إن لم تُحضَّر بعد */
+export async function setStudentAttendanceDetailAction(
+  studentId: string,
+  dateIso: string,
+  field: AttendanceDetailField,
+  value: boolean
+) {
+  if (!(field in ATTENDANCE_DETAIL_LABELS)) return;
+  const student = await db.student.findUnique({ where: { id: studentId }, include: { halaqa: true } });
+  if (!student) return;
+  const { ok, user } = await assertHalaqaAccess(student.halaqaId);
+  if (!ok) return;
+
+  const date = new Date(dateIso);
+  if (!isValidMeetingDate(student.halaqa, date)) return;
+
+  const log = await db.attendanceLog.upsert({
+    where: { halaqaId_date: { halaqaId: student.halaqaId, date } },
+    create: { halaqaId: student.halaqaId, date, teacherPresent: true, dataSubmitted: true, submittedAt: new Date() },
+    update: { dataSubmitted: true, submittedAt: new Date() },
+  });
+  if (log.cancelled) return; // لا تُسجَّل تفاصيل حضور ليوم "لا توجد حلقة"
+
+  await db.studentAttendance.upsert({
+    where: { attendanceLogId_studentId: { attendanceLogId: log.id, studentId } },
+    create: { attendanceLogId: log.id, studentId, status: "PRESENT", [field]: value },
+    update: { status: "PRESENT", reason: null, [field]: value },
+  });
+
+  await logAudit({
+    actor: user,
+    action: "STUDENT_ATTENDANCE_TOGGLE",
+    targetType: "Student",
+    targetId: student.id,
+    targetLabel: student.name,
+    message: `${value ? "سجّلت" : "ألغت"} (${ATTENDANCE_DETAIL_LABELS[field]}) للطالبة ليوم ${dateIso}`,
+  });
+
+  revalidatePath("/students");
+}
+
+export type HalaqaDayStatus = "HELD" | "TEACHER_ABSENT" | "CANCELLED";
+
+/** حفظ تفاصيل يوم الحلقة: حالة اليوم (انعقدت / اعتذار المعلمة / لا توجد حلقة)، والمعلمة البديلة، والملاحظات، وسؤال للإشراف */
+export async function saveHalaqaDayAction(
+  _prev: StudentActionState | undefined,
+  formData: FormData
+): Promise<StudentActionState> {
+  const user = await requireUser();
+  const halaqaId = String(formData.get("halaqaId") ?? "");
+  const dateIso = String(formData.get("date") ?? "");
+  if (!halaqaId || !dateIso) return { error: "بيانات اليوم ناقصة" };
+
+  const { ok, halaqa } = await assertHalaqaAccess(halaqaId);
+  if (!ok || !halaqa) return { error: "لا تملكين صلاحية الوصول لهذه الحلقة" };
+
+  const date = new Date(dateIso);
+  if (!isValidMeetingDate(halaqa, date)) return { error: "الرجاء اختيار يوم من أيام انعقاد الحلقة ولا يتجاوز اليوم الحالي" };
+
+  const statusRaw = String(formData.get("dayStatus") ?? "HELD");
+  const dayStatus: HalaqaDayStatus = statusRaw === "TEACHER_ABSENT" || statusRaw === "CANCELLED" ? statusRaw : "HELD";
+  const clean = (key: string, max: number) => {
+    const v = String(formData.get(key) ?? "").trim().slice(0, max);
+    return v || null;
+  };
+  const substituteName = dayStatus === "CANCELLED" ? null : clean("substituteName", 100);
+  const notes = clean("notes", 1000);
+  const question = clean("question", 1000);
+
+  const data = {
+    teacherPresent: dayStatus !== "TEACHER_ABSENT",
+    cancelled: dayStatus === "CANCELLED",
+    substituteName,
+    notes,
+    question,
+  };
+  await db.attendanceLog.upsert({
+    where: { halaqaId_date: { halaqaId, date } },
+    create: { halaqaId, date, ...data },
+    update: data,
+  });
+
+  await logAudit({
+    actor: user,
+    action: "HALAQA_DAY_DETAILS",
+    targetType: "Halaqa",
+    targetId: halaqaId,
+    targetLabel: halaqa.name,
+    message: `حدّثت تفاصيل يوم ${dateIso}${dayStatus === "CANCELLED" ? " (لا توجد حلقة)" : dayStatus === "TEACHER_ABSENT" ? " (اعتذار المعلمة)" : ""}`,
+  });
+
+  revalidatePath("/students");
+  revalidatePath("/supervisor-dashboard");
+  return { success: "تم حفظ تفاصيل اليوم" };
+}

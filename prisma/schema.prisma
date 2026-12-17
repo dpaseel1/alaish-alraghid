@@ -122,6 +122,12 @@ model Program {
 
 // ============ الحلقات ============
 
+// نوع الحلقة: يحدد في أي ملف إحصائيات/تصدير تظهر (حلقات القرآن مستقلة عن التفسير وبرامج العيش الرغيد الأخرى)
+enum HalaqaKind {
+  QURAN // حلقة قرآن (حفظ/مراجعة/تلاوة)
+  OTHER // برامج أخرى (تفسير وغيره)
+}
+
 enum HalaqaCategory {
   MOTHERS // أمهات
   GIRLS // فتيات
@@ -133,6 +139,7 @@ model Halaqa {
   name         String
   time         String // وقت الحلقة (نص حر، مثل: بعد صلاة العصر)
   category     HalaqaCategory? // تصنيف الحلقة: أمهات/فتيات/أطفال
+  kind         HalaqaKind      @default(QURAN) // قرآن أو برامج أخرى: يُختار عند إنشاء الحلقة ويفصل إحصائياتها وتصديرها
   isActive     Boolean         @default(true)
   teacherId    String?         @unique
   teacher      User?           @relation("TeacherHalaqa", fields: [teacherId], references: [id])
@@ -221,7 +228,11 @@ model AttendanceLog {
   halaqaId       String
   halaqa         Halaqa    @relation(fields: [halaqaId], references: [id])
   date           DateTime
-  teacherPresent Boolean   @default(true)
+  teacherPresent Boolean   @default(true) // false = اعتذار المعلمة عن هذا اليوم
+  cancelled      Boolean   @default(false) // لا توجد حلقة في هذا اليوم (إجازة/تعليق) - يختلف عن اعتذار المعلمة
+  substituteName String? // اسم المعلمة البديلة إن وُجدت
+  notes          String? // ملاحظات المعلمة عن هذا اليوم
+  question       String? // سؤال/استفسار من المعلمة للإشراف
   dataSubmitted  Boolean   @default(false)
   submittedAt    DateTime?
   createdAt      DateTime  @default(now())
@@ -246,6 +257,9 @@ model StudentAttendance {
   student         Student                  @relation(fields: [studentId], references: [id])
   status          StudentAttendanceStatus  @default(PRESENT)
   reason          String? // سبب الغياب بعذر (إجباري عند ABSENT_EXCUSED فقط)
+  distinguished   Boolean                  @default(false) // حاضرة متميزة (للحاضرة فقط)
+  makeup          Boolean                  @default(false) // حضور تعويضي (يُحتسب حضورًا)
+  late            Boolean                  @default(false) // متأخرة (للحاضرة فقط)
 
   @@unique([attendanceLogId, studentId])
 }

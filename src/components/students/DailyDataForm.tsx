@@ -5,6 +5,8 @@ import {
   submitWeeklyDataAction,
   toggleStudentAttendanceAction,
   toggleStudentRecitationAction,
+  setStudentAttendanceDetailAction,
+  type AttendanceDetailField,
   type StudentActionState,
 } from "@/app/actions/students";
 import { CheckIcon, XIcon } from "@/components/icons";
@@ -25,7 +27,16 @@ type WeekDay = {
 type AttendanceRecord = {
   status: StudentAttendanceStatus;
   reason: string | null;
+  distinguished?: boolean;
+  late?: boolean;
+  makeup?: boolean;
 };
+
+const DETAIL_CHIPS: { field: AttendanceDetailField; label: string; on: string }[] = [
+  { field: "distinguished", label: "متميزة", on: "bg-emerald-700 text-white" },
+  { field: "late", label: "تأخر", on: "bg-orange-500 text-white" },
+  { field: "makeup", label: "تعويض", on: "bg-teal-600 text-white" },
+];
 
 const initialState: StudentActionState = {};
 
@@ -517,6 +528,31 @@ function AttendanceDayCell({
             <XIcon className="h-4 w-4" />
           </button>
         </div>
+        {current?.status === "PRESENT" && !locked && (
+          <div className="flex items-center gap-0.5">
+            {DETAIL_CHIPS.map((c) => {
+              const active = !!current[c.field];
+              return (
+                <button
+                  key={c.field}
+                  type="button"
+                  disabled={pending}
+                  title={active ? `إلغاء: ${c.label}` : c.label}
+                  onClick={() =>
+                    startTransition(() => {
+                      setStudentAttendanceDetailAction(studentId, day.iso, c.field, !active);
+                    })
+                  }
+                  className={`rounded px-1 py-0.5 text-[9px] font-medium border border-slate-200 dark:border-slate-600 ${
+                    active ? c.on : "bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {IS_ABSENT(current?.status) && !locked && (
           <>
             {showReasonInput ? (

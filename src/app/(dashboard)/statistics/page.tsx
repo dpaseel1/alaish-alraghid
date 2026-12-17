@@ -7,6 +7,8 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { TrendChart } from "@/components/statistics/TrendChart";
 import { MemorizationChart } from "@/components/reports/MemorizationChart";
 import { BookIcon, TrophyIcon, CalendarIcon, MosqueIcon, LogIcon } from "@/components/icons";
+import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
+import { parseHalaqaKind } from "@/lib/halaqaKind";
 
 const WEEKS_COUNT = 12;
 
@@ -28,10 +30,13 @@ function weekLabel(d: Date): string {
   return `${month}/${day}`;
 }
 
-export default async function StatisticsPage() {
+export default async function StatisticsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   const user = await requireUser();
+  const kind = parseHalaqaKind((await searchParams).kind);
 
+  // إحصائيات حلقات القرآن مستقلة عن البرامج الأخرى (التفسير وغيره)؛ المعلمة ترى حلقتها فقط أيًّا كان نوعها
   const halaqaScope: Record<string, unknown> = { isActive: true };
+  if (user.role !== "TEACHER") halaqaScope.kind = kind;
   if (user.role === "SUPERVISOR") {
     halaqaScope.trackId = user.supervisedTrackId ?? "__no_track__";
   } else if (user.role === "TEACHER") {
@@ -175,6 +180,8 @@ export default async function StatisticsPage() {
           نظرة تنفيذية شاملة على الأداء والحضور والالتزام
         </p>
       </div>
+
+      {user.role !== "TEACHER" && <HalaqaKindTabs current={kind} basePath="/statistics" />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard label="الطالبات النشطات" value={totalStudents} icon={<BookIcon className="h-6 w-6" />} />

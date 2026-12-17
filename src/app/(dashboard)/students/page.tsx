@@ -8,6 +8,7 @@ import { AddStudentForm } from "@/components/students/AddStudentForm";
 import { ImportStudentsForm } from "@/components/students/ImportStudentsForm";
 import { StudentRow } from "@/components/students/StudentRow";
 import { DailyDataForm } from "@/components/students/DailyDataForm";
+import { HalaqaDayDetailsPanel, type HalaqaDayDetails } from "@/components/students/HalaqaDayDetailsPanel";
 import { ImportAttendanceForm } from "@/components/students/ImportAttendanceForm";
 import { ExamGradesCard } from "@/components/students/ExamGradesCard";
 import { HalaqaSelect } from "@/components/students/HalaqaSelect";
@@ -47,13 +48,28 @@ async function buildWeekWorkspace(
     include: { studentAttendance: true },
   });
 
-  const weekAttendance: Record<string, Record<string, { status: StudentAttendanceStatus; reason: string | null }>> =
-    {};
+  const weekAttendance: Record<
+    string,
+    Record<string, { status: StudentAttendanceStatus; reason: string | null; distinguished: boolean; late: boolean; makeup: boolean }>
+  > = {};
+  const weekDayDetails: Record<string, HalaqaDayDetails> = {};
   for (const log of weekLogs) {
     const dateIso = log.date.toISOString().slice(0, 10);
+    weekDayDetails[dateIso] = {
+      status: log.cancelled ? "CANCELLED" : log.teacherPresent ? "HELD" : "TEACHER_ABSENT",
+      substituteName: log.substituteName,
+      notes: log.notes,
+      question: log.question,
+    };
     for (const a of log.studentAttendance) {
       weekAttendance[a.studentId] = weekAttendance[a.studentId] ?? {};
-      weekAttendance[a.studentId][dateIso] = { status: a.status, reason: a.reason };
+      weekAttendance[a.studentId][dateIso] = {
+        status: a.status,
+        reason: a.reason,
+        distinguished: a.distinguished,
+        late: a.late,
+        makeup: a.makeup,
+      };
     }
   }
 
@@ -89,6 +105,7 @@ async function buildWeekWorkspace(
     weekDays,
     todayIso,
     weekAttendance,
+    weekDayDetails,
     weekRecitation,
     weekPages,
     weekQuota,
@@ -267,6 +284,9 @@ export default async function StudentsPage({
                   weekOffset={weekOffset}
                 />
               )}
+              {workspace && workspace.weekDays.length > 0 && (
+                <HalaqaDayDetailsPanel halaqaId={halaqa.id} weekDays={workspace.weekDays} details={workspace.weekDayDetails} />
+              )}
             </div>
 
             <ImportAttendanceForm scheduledDays={halaqa.days} students={halaqa.students} />
@@ -440,6 +460,13 @@ export default async function StudentsPage({
                   weekPagesReviewed={supervisorWorkspace.weekPagesReviewed}
                   weekOffset={weekOffset}
                 />
+                {supervisorWorkspace.weekDays.length > 0 && (
+                  <HalaqaDayDetailsPanel
+                    halaqaId={selectedHalaqa.id}
+                    weekDays={supervisorWorkspace.weekDays}
+                    details={supervisorWorkspace.weekDayDetails}
+                  />
+                )}
               </div>
 
               <ImportAttendanceForm

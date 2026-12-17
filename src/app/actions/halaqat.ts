@@ -11,6 +11,7 @@ import { HALAQA_DAYS } from "@/lib/halaqaDays";
 import { normalizeDigits } from "@/lib/numbers";
 import { riyadhToday } from "@/lib/timezone";
 import type { HalaqaCategory } from "@/generated/prisma/client";
+import { HALAQA_KINDS } from "@/lib/halaqaKind";
 
 const halaqaSchema = z.object({
   name: z.string().trim().min(2, "اسم الحلقة قصير جدًا"),
@@ -18,6 +19,7 @@ const halaqaSchema = z.object({
   category: z.enum(HALAQA_CATEGORIES as [HalaqaCategory, ...HalaqaCategory[]], {
     message: "الرجاء اختيار تصنيف الحلقة",
   }),
+  kind: z.enum(HALAQA_KINDS, { message: "الرجاء اختيار نوع الحلقة (قرآن أو برامج أخرى)" }),
   teacherId: z.string().optional().nullable(),
   supervisorName: z.string().trim().max(100).optional().nullable(),
   trackId: z.string().optional().nullable(),
@@ -45,6 +47,7 @@ export async function createHalaqaAction(
     name: formData.get("name"),
     time: formData.get("time"),
     category: formData.get("category"),
+    kind: formData.get("kind"),
     teacherId: formData.get("teacherId") || null,
     supervisorName: formData.get("supervisorName") || null,
     trackId: formData.get("trackId") || null,
@@ -58,7 +61,7 @@ export async function createHalaqaAction(
     return { error: parsed.error.issues[0]?.message ?? "بيانات غير صحيحة" };
   }
 
-  const { name, time, category, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
+  const { name, time, category, kind, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
   const recitationEnabled = formData.get("recitationEnabled") === "on";
   const uniformQuota = formData.get("uniformQuota") === "on";
 
@@ -87,6 +90,7 @@ export async function createHalaqaAction(
       name,
       time,
       category,
+      kind,
       teacherId: teacherId || null,
       supervisorName: supervisorName || null,
       trackId,
@@ -126,6 +130,7 @@ export async function updateHalaqaAction(
     name: formData.get("name"),
     time: formData.get("time"),
     category: formData.get("category"),
+    kind: formData.get("kind"),
     teacherId: formData.get("teacherId") || null,
     supervisorName: formData.get("supervisorName") || null,
     trackId: formData.get("trackId") || null,
@@ -145,7 +150,7 @@ export async function updateHalaqaAction(
     return { error: "لا تملكين صلاحية تعديل هذه الحلقة" };
   }
 
-  const { name, time, category, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
+  const { name, time, category, kind, teacherId, supervisorName, days, endDate, quota, maxStudents } = parsed.data;
   const recitationEnabled = formData.get("recitationEnabled") === "on";
   const uniformQuota = formData.get("uniformQuota") === "on";
 
@@ -173,6 +178,7 @@ export async function updateHalaqaAction(
       name,
       time,
       category,
+      kind,
       teacherId: teacherId || null,
       supervisorName: supervisorName || null,
       trackId,

@@ -4,7 +4,8 @@ import { useActionState } from "react";
 import type { HalaqaActionState } from "@/app/actions/halaqat";
 import { HALAQA_CATEGORIES, HALAQA_CATEGORY_LABELS } from "@/lib/halaqaCategory";
 import { HALAQA_DAYS, HALAQA_DAY_LABELS } from "@/lib/halaqaDays";
-import type { HalaqaCategory } from "@/generated/prisma/client";
+import { HALAQA_KINDS, HALAQA_KIND_LABELS, HALAQA_KIND_HINTS } from "@/lib/halaqaKind";
+import type { HalaqaCategory, HalaqaKind } from "@/generated/prisma/client";
 
 type Option = { id: string; name: string };
 
@@ -26,6 +27,7 @@ export function HalaqaForm({
     name: string;
     time: string;
     category?: HalaqaCategory | null;
+    kind?: HalaqaKind;
     teacherId: string | null;
     supervisorName?: string | null;
     trackId?: string | null;
@@ -174,6 +176,29 @@ export function HalaqaForm({
           عند تحديده، تُستثنى من استحقاق الشهادات كل طالبة لم تحضر ولو يومًا واحدًا طوال الحلقة
         </p>
       </div>
+
+      <fieldset>
+        <legend className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+          نوع الحلقة
+        </legend>
+        <div className="grid grid-cols-2 gap-2">
+          {HALAQA_KINDS.map((k) => (
+            <label
+              key={k}
+              className="flex items-start gap-2 rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 cursor-pointer has-[:checked]:border-brand has-[:checked]:bg-brand/5"
+            >
+              <input type="radio" name="kind" value={k} required defaultChecked={initial?.kind === k} className="mt-1" />
+              <span>
+                <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{HALAQA_KIND_LABELS[k]}</span>
+                <span className="block text-xs text-slate-500 dark:text-slate-400">{HALAQA_KIND_HINTS[k]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+          يحدد في أي ملف إحصائيات تظهر الحلقة: حلقات القرآن لها ملف مستقل عن البرامج الأخرى
+        </p>
+      </fieldset>
 
       <div>
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
