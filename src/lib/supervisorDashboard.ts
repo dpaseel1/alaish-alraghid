@@ -185,7 +185,7 @@ export async function buildSupervisorDashboard({
     teacherIds.length > 0
       ? db.staffAttendance.findMany({
           where: { userId: { in: teacherIds }, date: { gte: from, lte: to } },
-          select: { userId: true, status: true },
+          select: { userId: true, status: true, date: true },
         })
       : Promise.resolve([]),
     halaqaIds.length > 0
@@ -251,10 +251,16 @@ export async function buildSupervisorDashboard({
     let halaqaSard = 0;
 
     const halaqaLogs = dayLogs.filter((l) => l.halaqaId === h.id);
+    // حضور المعلمة الذاتي (صفحة الحضور والإجازات) مربوط بحالة يوم الحلقة: غيابها بعذر/بدون عذر أو إجازتها
+    // يعني "اعتذار المعلمة" لا "لم تُدخل البيانات"، وحضورها يعني أن الحلقة انعقدت
+    const teacherStatusByDate = new Map(teacherStaffAttendance.map((s) => [toIso(s.date), s.status]));
     const dayStateOf = (dateIso: string): DayState => {
       const l = dayLogByKey.get(`${h.id}_${dateIso}`);
-      if (!l) return null;
-      return l.cancelled ? "CANCELLED" : l.teacherPresent ? "HELD" : "TEACHER_ABSENT";
+      if (l?.cancelled) return "CANCELLED";
+      const teacherStatus = teacherStatusByDate.get(dateIso);
+      if (teacherStatus && teacherStatus !== "PRESENT") return "TEACHER_ABSENT";
+      if (l) return l.teacherPresent ? "HELD" : "TEACHER_ABSENT";
+      return teacherStatus === "PRESENT" ? "HELD" : null;
     };
     const excusedList: HalaqaReport["absences"]["excused"] = [];
     const unexcusedList: HalaqaReport["absences"]["unexcused"] = [];

@@ -18,5 +18,9 @@ export function cellText(cell: DayCell): string {
   if (cell.pagesReviewed !== null) parts.push(`م: ${cell.pagesReviewed}`);
   if (cell.isNarrationDay && cell.sardPages !== null) parts.push(`س: ${cell.sardPages}`);
   if (cell.status === "PRESENT") return parts.length > 0 ? `✓ ${parts.join(" | ")}` : "✓";
-  return parts.length > 0 ? parts.join(" | ") : "—";
+  if (parts.length > 0) return parts.join(" | ");
+  // يوم بلا تحضير بسبب غياب المعلمة أو إلغاء الحلقة ليس "بيانات ناقصة"
+  if (cell.dayState === "TEACHER_ABSENT") return "اعتذار المعلمة";
+  if (cell.dayState === "CANCELLED") return "لا توجد حلقة";
+  return "—";
 }
