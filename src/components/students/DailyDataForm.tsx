@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useOptimistic, useState, useTransition } from "react";
 import {
   submitWeeklyDataAction,
   toggleStudentAttendanceAction,
@@ -176,7 +176,7 @@ export function DailyDataForm({
                             );
                           })}
                           {recitationEnabled && (
-                            <RecitationCell studentId={s.id} recited={weekRecitation?.[s.id] ?? false} weekOffset={weekOffset} />
+                            <RecitationCell studentId={s.id} recited={weekRecitation?.[s.id] ?? null} weekOffset={weekOffset} />
                           )}
                         </div>
                       </td>
@@ -384,7 +384,7 @@ export function DailyDataForm({
                         })}
                         {recitationEnabled && (
                           <td className="px-3 py-2 text-center">
-                            <RecitationCell studentId={s.id} recited={weekRecitation?.[s.id] ?? false} weekOffset={weekOffset} />
+                            <RecitationCell studentId={s.id} recited={weekRecitation?.[s.id] ?? null} weekOffset={weekOffset} />
                           </td>
                         )}
                       </tr>
@@ -638,26 +638,31 @@ function RecitationCell({
   weekOffset = 0,
 }: {
   studentId: string;
-  recited: boolean;
+  /** null = لم يُسجَّل السرد بعد (كان يظهر سابقًا كأنه "لم تسرد"، فلا يتغير شيء ظاهريًا عند الضغط على ✗) */
+  recited: boolean | null;
   weekOffset?: number;
 }) {
   const [pending, startTransition] = useTransition();
+  // تحديث فوري للزر قبل رجوع السيرفر، ويرجع لقيمة السيرفر إن اختلفت بعد التحديث
+  const [optimistic, setOptimistic] = useOptimistic(recited, (_old, next: boolean) => next);
   const setRecited = (value: boolean) =>
-    startTransition(() => {
-      toggleStudentRecitationAction(studentId, value, weekOffset);
+    startTransition(async () => {
+      setOptimistic(value);
+      await toggleStudentRecitationAction(studentId, value, weekOffset);
     });
 
   return (
     <div className="flex flex-col items-center gap-1">
       <span className="text-[10px] text-violet-600 dark:text-violet-400 font-medium">السرد</span>
-      <div className="flex items-center rounded-lg overflow-hidden border border-slate-200 dark:border-slate-600">
+      <div className={`flex items-center rounded-lg overflow-hidden border border-slate-200 dark:border-slate-600 ${pending ? "opacity-70" : ""}`}>
         <button
           type="button"
           title="سردت"
+          aria-pressed={optimistic === true}
           disabled={pending}
           onClick={() => setRecited(true)}
           className={
-            recited
+            optimistic === true
               ? "flex h-7 w-7 items-center justify-center bg-violet-600 text-white"
               : "flex h-7 w-7 items-center justify-center bg-white dark:bg-slate-800 text-slate-300 dark:text-slate-600 hover:bg-violet-50 dark:hover:bg-violet-950/30 hover:text-violet-600"
           }
@@ -667,12 +672,13 @@ function RecitationCell({
         <button
           type="button"
           title="لم تسرد"
+          aria-pressed={optimistic === false}
           disabled={pending}
           onClick={() => setRecited(false)}
           className={
-            !recited
-              ? "flex h-7 w-7 items-center justify-center bg-slate-400 text-white"
-              : "flex h-7 w-7 items-center justify-center bg-white dark:bg-slate-800 text-slate-300 dark:text-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700"
+            optimistic === false
+              ? "flex h-7 w-7 items-center justify-center bg-red-500 text-white"
+              : "flex h-7 w-7 items-center justify-center bg-white dark:bg-slate-800 text-slate-300 dark:text-slate-600 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-500"
           }
         >
           <XIcon className="h-4 w-4" />
