@@ -65,6 +65,40 @@ export async function rejectTeacherAction(userId: string) {
   revalidatePath("/teachers");
 }
 
+/**
+ * حذف طلب تسجيل نهائيًا (بخلاف الرفض الذي يُبقي الحساب فيمنع التسجيل بنفس رقم الهوية).
+ * للطلبات المنتظرة والمرفوضة فقط، ولا يُحذف حساب له حلقة أو سجل حضور/إجازات.
+ */
+export async function deleteTeacherRequestAction(userId: string): Promise<{ error?: string }> {
+  const actor = await requireRole("ADMIN", "SUPERVISOR");
+  const target = await requireTeacherInScope(actor, userId);
+  if (!target) return { error: "الطلب غير موجود" };
+
+  // الشروط داخل أمر الحذف نفسه، حتى لا يُحذف حساب وافقت عليه مشرفة أخرى في نفس اللحظة
+  const { count } = await db.user.deleteMany({
+    where: {
+      id: userId,
+      role: "TEACHER",
+      status: { in: ["PENDING", "REJECTED"] },
+      teacherHalaqa: null,
+      staffAttendance: { none: {} },
+      leaveRequests: { none: {} },
+    },
+  });
+  if (count === 0) return { error: "لا يمكن الحذف: الحساب مفعّل أو له سجلات سابقة" };
+
+  await logAudit({
+    actor,
+    action: "TEACHER_REQUEST_DELETE",
+    targetType: "User",
+    targetId: target.id,
+    targetLabel: target.name,
+    message: "حذفت طلب تسجيل المعلمة نهائيًا (يمكنها التسجيل من جديد)",
+  });
+  revalidatePath("/teachers");
+  return {};
+}
+
 export async function unrejectTeacherAction(userId: string) {
   const actor = await requireRole("ADMIN", "SUPERVISOR");
   const target = await requireTeacherInScope(actor, userId);

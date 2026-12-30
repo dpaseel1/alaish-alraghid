@@ -6,9 +6,10 @@ import { round1 } from "@/lib/numbers";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { TrendChart } from "@/components/statistics/TrendChart";
 import { MemorizationChart } from "@/components/reports/MemorizationChart";
-import { BookIcon, TrophyIcon, CalendarIcon, MosqueIcon, LogIcon } from "@/components/icons";
+import { BookIcon, TrophyIcon, CalendarIcon, MosqueIcon, LogIcon, TeacherIcon } from "@/components/icons";
 import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
 import { parseHalaqaKind } from "@/lib/halaqaKind";
+import { summarizeNationalities, type NationalitySummary } from "@/lib/nationality";
 
 const WEEKS_COUNT = 12;
 
@@ -28,6 +29,28 @@ function weekLabel(d: Date): string {
   const month = parts.find((p) => p.type === "month")?.value ?? "";
   const day = parts.find((p) => p.type === "day")?.value ?? "";
   return `${month}/${day}`;
+}
+
+function NationalityList({ summary }: { summary: NationalitySummary }) {
+  return (
+    <ul className="space-y-1">
+      {summary.items.map((n) => (
+        <li key={n.label} className="flex justify-between gap-3">
+          <span>{n.label}</span>
+          <span className="font-semibold">{n.count}</span>
+        </li>
+      ))}
+      {summary.missing > 0 && (
+        <li className="flex justify-between gap-3 text-slate-400 dark:text-slate-500">
+          <span>غير مسجّلة</span>
+          <span>{summary.missing}</span>
+        </li>
+      )}
+      {summary.unknown.length > 0 && (
+        <li className="text-xs text-amber-700 dark:text-amber-400">غير واضحة: {summary.unknown.join("، ")}</li>
+      )}
+    </ul>
+  );
 }
 
 export default async function StatisticsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
@@ -66,12 +89,13 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         track: { select: { name: true, type: true } },
         days: true,
         endDate: true,
+        teacher: { select: { id: true, status: true, nationality: true } },
       },
       orderBy: [{ order: "asc" }, { name: "asc" }], // نفس الترتيب اليدوي في صفحة الحلقات
     }),
     db.student.findMany({
       where: { isActive: true, halaqa: halaqaScope },
-      select: { id: true, halaqaId: true, memorizedPagesTotal: true, reviewedPagesTotal: true },
+      select: { id: true, halaqaId: true, memorizedPagesTotal: true, reviewedPagesTotal: true, nationality: true },
     }),
     db.memorizationRecord.findMany({
       where: { date: { gte: rangeStart }, student: { isActive: true, halaqa: halaqaScope } },
@@ -103,6 +127,12 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
     ? round1(hifzStudents.reduce((sum, s) => sum + s.memorizedPagesTotal, 0) / hifzStudents.length)
     : 0;
   const totalReviewedPages = round1(students.reduce((sum, s) => sum + s.reviewedPagesTotal, 0));
+
+  const studentNationalities = summarizeNationalities(students.map((s) => s.nationality));
+  // معلمات حلقات التبويب المختار (الحلقة لها معلمة واحدة، والمعلمة لها حلقة واحدة، فلا تكرار)
+  const teacherNationalities = summarizeNationalities(
+    halaqat.flatMap((h) => (h.teacher?.status === "ACTIVE" ? [h.teacher.nationality] : []))
+  );
 
   const last30Start = new Date(today);
   last30Start.setUTCDate(last30Start.getUTCDate() - 29);
@@ -183,7 +213,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
 
       {user.role !== "TEACHER" && <HalaqaKindTabs current={kind} basePath="/statistics" />}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard label="الطالبات النشطات" value={totalStudents} icon={<BookIcon className="h-6 w-6" />} />
         <StatCard
           label="متوسط الأوجه المحفوظة/طالبة (مسارات الحفظ)"
@@ -200,6 +230,22 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
           value={`${attendanceRate}%`}
           icon={<CalendarIcon className="h-6 w-6" />}
         />
+        <StatCard
+          label="جنسيات الطالبات"
+          value={studentNationalities.count}
+          icon={<BookIcon className="h-6 w-6" />}
+          detailsLabel="عرض الجنسيات"
+          detailsContent={<NationalityList summary={studentNationalities} />}
+        />
+        {user.role !== "TEACHER" && (
+          <StatCard
+            label="جنسيات المعلمات"
+            value={teacherNationalities.count}
+            icon={<TeacherIcon className="h-6 w-6" />}
+            detailsLabel="عرض الجنسيات"
+            detailsContent={<NationalityList summary={teacherNationalities} />}
+          />
+        )}
         <StatCard label="الحلقات النشطة" value={halaqat.length} icon={<MosqueIcon className="h-6 w-6" />} />
         <StatCard
           label="حلقات سجلت بيانات اليوم"

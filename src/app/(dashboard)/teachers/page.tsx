@@ -13,22 +13,21 @@ import { ForceLogoutButton } from "@/components/ui/ForceLogoutButton";
 import { VolunteerHoursCell } from "@/components/teachers/VolunteerHoursCell";
 import { computeAttendanceDaysForTeachers } from "@/lib/volunteerHours";
 import { ResetTeacherPasswordButton } from "@/components/teachers/ResetTeacherPasswordButton";
+import { DeleteTeacherRequestButton } from "@/components/teachers/DeleteTeacherRequestButton";
 import { formatRiyadhDateTime } from "@/lib/dateFormat";
 
-/** ترتيب المجموعات في جدول "كل المعلمات": المفعّلات أولًا ثم الموقوفات، والمرفوضات دائمًا في الأسفل */
-const STATUS_ORDER: Record<string, number> = { ACTIVE: 0, SUSPENDED: 1, REJECTED: 2 };
+/** ترتيب المجموعات في جدول "كل المعلمات": المفعّلات أولًا ثم الموقوفات (المرفوضات في مجلد مستقل أسفل الصفحة) */
+const STATUS_ORDER: Record<string, number> = { ACTIVE: 0, SUSPENDED: 1 };
 
 const STATUS_STYLES: Record<string, string> = {
   PENDING: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400",
   ACTIVE: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400",
-  REJECTED: "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400",
   SUSPENDED: "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400",
 };
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "بانتظار الموافقة",
   ACTIVE: "مفعّلة",
-  REJECTED: "مرفوضة",
   SUSPENDED: "موقوفة",
 };
 
@@ -48,9 +47,10 @@ export default async function TeachersPage() {
   });
 
   const pending = teachers.filter((t) => t.status === "PENDING");
+  const rejected = teachers.filter((t) => t.status === "REJECTED"); // الأحدث تسجيلًا أولًا
   // داخل كل مجموعة: الأحدث دخولًا أولًا، ومن لم تدخل أبدًا في آخر المجموعة (ثم الأحدث تسجيلًا)
   const others = teachers
-    .filter((t) => t.status !== "PENDING")
+    .filter((t) => t.status !== "PENDING" && t.status !== "REJECTED")
     .sort(
       (a, b) =>
         (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) ||
@@ -131,6 +131,7 @@ export default async function TeachersPage() {
                           رفض
                         </button>
                       </form>
+                      <DeleteTeacherRequestButton variant="solid" userId={t.id} name={t.name} />
                     </td>
                   </tr>
                 ))}
@@ -221,13 +222,6 @@ export default async function TeachersPage() {
                           </button>
                         </form>
                       )}
-                      {t.status === "REJECTED" && (
-                        <form action={unrejectTeacherAction.bind(null, t.id)}>
-                          <button className="text-xs text-brand hover:underline">
-                            إلغاء الرفض
-                          </button>
-                        </form>
-                      )}
                       {isAdminRole(user.role) && <ResetTeacherPasswordButton userId={t.id} name={t.name} />}
                       {user.role === "DEVELOPER" && <ForceLogoutButton userId={t.id} name={t.name} />}
                     </div>
@@ -238,6 +232,69 @@ export default async function TeachersPage() {
           </table>
         </div>
       </div>
+
+      {rejected.length > 0 && (
+        <details className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
+          <summary className="flex cursor-pointer select-none items-center justify-between px-5 py-4 font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/40 [&::-webkit-details-marker]:hidden">
+            <span>📁 الطلبات المرفوضة ({rejected.length})</span>
+            <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">
+              ▾
+            </span>
+          </summary>
+          <p className="border-t border-slate-200 dark:border-slate-700 px-5 py-3 text-xs text-slate-500 dark:text-slate-400">
+            المرفوضة ما تقدر تسجّل من جديد بنفس رقم الهوية. إذا تبين تعطينها فرصة ثانية احذفي طلبها.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-right">
+                  <th className="px-5 py-3 font-medium">الاسم</th>
+                  <th className="px-5 py-3 font-medium">رقم الهوية/الإقامة</th>
+                  <th className="px-5 py-3 font-medium">الجوال</th>
+                  <th className="px-5 py-3 font-medium">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                {rejected.map((t) => (
+                  <tr key={t.id}>
+                    <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">{t.name}</td>
+                    <td className="px-5 py-3">
+                      {isAdminRole(user.role) ? (
+                        <RevealNationalId userId={t.id} lastFour={t.nationalIdLastFour} />
+                      ) : (
+                        <span dir="ltr" className="font-mono text-slate-400 dark:text-slate-500">
+                          •••••{t.nationalIdLastFour}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{t.phone ?? "—"}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <TeacherProfileButton
+                          name={t.name}
+                          nationality={t.nationality}
+                          age={t.age}
+                          educationLevel={t.educationLevel}
+                          residence={t.residence}
+                          memorizedAmount={t.memorizedAmount}
+                          experience={t.experience}
+                          editable={isAdminRole(user.role)}
+                          userId={t.id}
+                          phone={t.phone}
+                        />
+                        <form action={unrejectTeacherAction.bind(null, t.id)}>
+                          <button className="text-xs text-brand hover:underline">إلغاء الرفض وقبولها</button>
+                        </form>
+                        <DeleteTeacherRequestButton userId={t.id} name={t.name} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </div>
   );
 }
