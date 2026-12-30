@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { riyadhToday, riyadhWeekDays } from "@/lib/timezone";
@@ -7,6 +8,8 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { TrendChart } from "@/components/statistics/TrendChart";
 import { MemorizationChart } from "@/components/reports/MemorizationChart";
 import { BookIcon, TrophyIcon, CalendarIcon, MosqueIcon, LogIcon, TeacherIcon } from "@/components/icons";
+import { PrintButton } from "@/components/reports/PrintButton";
+import { PeriodReport } from "@/components/statistics/PeriodReport";
 import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
 import { parseHalaqaKind } from "@/lib/halaqaKind";
 import { summarizeNationalities, type NationalitySummary } from "@/lib/nationality";
@@ -53,9 +56,14 @@ function NationalityList({ summary }: { summary: NationalitySummary }) {
   );
 }
 
-export default async function StatisticsPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+export default async function StatisticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ kind?: string; halaqaId?: string; from?: string; to?: string }>;
+}) {
   const user = await requireUser();
-  const kind = parseHalaqaKind((await searchParams).kind);
+  const params = await searchParams;
+  const kind = parseHalaqaKind(params.kind);
 
   // إحصائيات كل نوع (قرآن / تفسير / برامج أخرى) مستقلة؛ المعلمة ترى حلقتها فقط أيًّا كان نوعها
   const halaqaScope: Record<string, unknown> = { isActive: true };
@@ -204,14 +212,30 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">لوحة الإحصاءات</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          نظرة تنفيذية شاملة على الأداء والحضور والالتزام
-        </p>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">الإحصاءات والتقارير</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            نظرة شاملة على الأداء والحضور، وتقارير الفترات والتصدير
+          </p>
+        </div>
+        {user.role !== "TEACHER" && (
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <Link
+              href={`/statistics/poster?kind=${kind}`}
+              className="rounded-lg bg-brand text-white text-sm font-medium px-4 py-2 hover:bg-brand-dark transition"
+            >
+              منشور التقرير الشهري
+            </Link>
+            <a href="#period" className="rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
+              التصدير
+            </a>
+            <PrintButton />
+          </div>
+        )}
       </div>
 
-      {user.role !== "TEACHER" && <HalaqaKindTabs current={kind} basePath="/statistics" />}
+      {user.role !== "TEACHER" && <HalaqaKindTabs current={kind} basePath="/statistics" params={{ from: params.from, to: params.to }} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard label="الطالبات النشطات" value={totalStudents} icon={<BookIcon className="h-6 w-6" />} />
@@ -306,6 +330,8 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
           <MemorizationChart data={trackChartData} barName="إجمالي الأوجه" color="#0369a1" />
         </div>
       </div>
+
+      {user.role !== "TEACHER" && <PeriodReport user={user} kind={kind} params={params} />}
     </div>
   );
 }

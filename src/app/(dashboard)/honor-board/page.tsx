@@ -1,3 +1,4 @@
+import { RecognitionTabs } from "@/components/layout/RecognitionTabs";
 import { requireUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { riyadhToday, riyadhFullWeekDays } from "@/lib/timezone";
@@ -117,6 +118,8 @@ export default async function HonorBoardPage({
 
   return (
     <div className="space-y-6">
+      <RecognitionTabs current="/honor-board" />
+
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">لوحة الشرف</h1>

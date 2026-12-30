@@ -281,7 +281,7 @@ export async function permanentlyDeleteStudentAction(studentId: string): Promise
 
   revalidatePath("/students");
   revalidatePath("/");
-  revalidatePath("/reports");
+  revalidatePath("/statistics");
   revalidatePath("/certificates");
   revalidatePath("/honor-board");
   revalidatePath("/statistics");
@@ -343,7 +343,7 @@ export async function moveStudentAction(
 
   revalidatePath("/students");
   revalidatePath("/");
-  revalidatePath("/reports");
+  revalidatePath("/statistics");
   revalidatePath("/statistics");
   return { success: "تم نقل الطالبة بنجاح" };
 }
@@ -703,7 +703,7 @@ export async function submitWeeklyDataAction(
 
   revalidatePath("/students");
   revalidatePath("/");
-  revalidatePath("/reports");
+  revalidatePath("/statistics");
 
   if (invalidCells.length > 0) {
     return {
@@ -905,7 +905,7 @@ export async function addExamGradeAction(
   });
 
   revalidatePath("/students");
-  revalidatePath("/reports");
+  revalidatePath("/statistics");
   revalidatePath("/certificates");
   return { success: "تم تسجيل الدرجة بنجاح" };
 }

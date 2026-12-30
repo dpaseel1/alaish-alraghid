@@ -1,3 +1,4 @@
+import { RecognitionTabs } from "@/components/layout/RecognitionTabs";
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -88,6 +89,8 @@ export default async function CertificatesPage({
 
   return (
     <div className="space-y-6">
+      <RecognitionTabs current="/certificates" />
+
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">الأرشيف والشهادات</h1>

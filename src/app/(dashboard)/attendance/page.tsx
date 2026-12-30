@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser, isAdminRole } from "@/lib/session";
 import { db } from "@/lib/db";
 import { riyadhWeekDays, riyadhFullWeekDays, riyadhToday, riyadhHijriMonthRange } from "@/lib/timezone";
@@ -8,8 +9,6 @@ import { LeaveRequestForm } from "@/components/attendance/LeaveRequestForm";
 import { LeaveRequestsTable } from "@/components/attendance/LeaveRequestsTable";
 import { ExportButton } from "@/components/export/ExportButton";
 import type { StaffAttendanceStatus } from "@/generated/prisma/client";
-import { HalaqaKindTabs } from "@/components/reports/HalaqaKindTabs";
-import { parseHalaqaKind } from "@/lib/halaqaKind";
 import { displayDate } from "@/lib/displayDate";
 
 const WEEKDAY_LABELS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
@@ -73,13 +72,10 @@ export default async function AttendancePage({
   const user = await requireUser();
   const isStaff = user.role === "TEACHER" || user.role === "SUPERVISOR";
   const isAdmin = isAdminRole(user.role);
-  const canExportStudents = isAdmin || user.role === "SUPERVISOR";
   const canExportStaff = isAdmin || user.role === "SUPERVISOR";
-  const { from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam, myWeek } = await searchParams;
+  const { staffFrom, staffTo, staffQuick: staffQuickParam, myWeek } = await searchParams;
   // أسبوع "حضوري": الحالي افتراضيًا، أو أسبوع سابق (للتعديل على السجلات القديمة)، بحد أقصى 5 سنوات للخلف
   const myWeekOffset = Math.min(0, Math.max(-260, Math.trunc(Number(myWeek ?? 0)) || 0));
-  // تصدير حضور الطالبات مستقل لكل نوع حلقات (قرآن / تفسير / برامج أخرى)
-  const kind = parseHalaqaKind(kindParam);
 
   const today = riyadhToday();
   // لا تُعرض ولا تُحتسب أعمدة أيام مستقبلية لم تحن بعد ضمن أسبوع الطاقم الحالي
@@ -108,20 +104,11 @@ export default async function AttendancePage({
   const myWeekDays = myWeekDayDates.map((d) => ({ iso: toIso(d), label: HALAQA_DAY_LABELS[HALAQA_DAYS[d.getUTCDay()]] }));
   const myWeekHref = (offset: number) => {
     const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries({ from, to, staffFrom, staffTo, staffQuick: staffQuickParam, kind: kindParam })) if (v) qs.set(k, v);
+    for (const [k, v] of Object.entries({ staffFrom, staffTo, staffQuick: staffQuickParam })) if (v) qs.set(k, v);
     if (offset !== 0) qs.set("myWeek", String(offset));
     const s = qs.toString();
     return s ? `/attendance?${s}` : "/attendance";
   };
-
-  const exportDefaultTo = riyadhToday();
-  const exportDefaultFrom = riyadhToday();
-  exportDefaultFrom.setDate(exportDefaultFrom.getDate() - 30);
-  const exportFrom = from || toIso(exportDefaultFrom);
-  const exportTo = to || toIso(exportDefaultTo);
-  const exportQuery = new URLSearchParams({ from: exportFrom, to: exportTo, kind }).toString();
-  const thisWeekFrom = weekDays[0]?.iso ?? toIso(riyadhToday());
-  const thisWeekTo = weekDays[weekDays.length - 1]?.iso ?? toIso(riyadhToday());
 
   // نطاق تصدير حضور الطاقم (المعلمات/المشرفات): هذا الأسبوع/هذا الشهر افتراضيًا، أو مدى مخصّص
   const staffQuick = staffQuickParam || (!staffFrom && !staffTo ? "week" : undefined);
@@ -304,57 +291,13 @@ export default async function AttendancePage({
         </>
       )}
 
-      {canExportStudents && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-          <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-1">تصدير حضور الطالبات</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
-            حدّدي مدى التاريخ لتصدير سجل حضور وغياب الطالبات، أو الغائبات فقط
-          </p>
-          <form
-            method="get"
-            className="flex flex-wrap items-end gap-4 mb-4"
-          >
-            <input type="hidden" name="kind" value={kind} />
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">من تاريخ</label>
-              <input
-                type="date"
-                name="from"
-                defaultValue={exportFrom}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">إلى تاريخ</label>
-              <input
-                type="date"
-                name="to"
-                defaultValue={exportTo}
-                className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-lg bg-brand text-white text-sm font-medium px-5 py-2 hover:bg-brand-dark transition"
-            >
-              تصفية
-            </button>
-            <a
-              href={`/attendance?from=${thisWeekFrom}&to=${thisWeekTo}&kind=${kind}`}
-              className="text-sm text-brand hover:underline px-2 py-2"
-            >
-              هذا الأسبوع
-            </a>
-          </form>
-          <HalaqaKindTabs current={kind} basePath="/attendance" params={{ from, to, staffFrom, staffTo, staffQuick: staffQuickParam }} />
-          <div className="flex flex-wrap items-center gap-2">
-            <ExportButton href={`/api/export/attendance?${exportQuery}`} label="تصدير الحضور الكامل" emphasize />
-            <ExportButton
-              href={`/api/export/attendance?${exportQuery}&onlyAbsent=1`}
-              label="تصدير الغائبات فقط"
-            />
-          </div>
-        </div>
+      {canExportStaff && (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          تصدير حضور الطالبات صار في{" "}
+          <Link href="/statistics#period" className="text-brand hover:underline">
+            الإحصاءات والتقارير
+          </Link>
+        </p>
       )}
 
       {canExportStaff && (

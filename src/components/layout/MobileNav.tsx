@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Role } from "@/generated/prisma/client";
-import { NAV_ITEMS } from "./nav-items";
+import { NAV_ITEMS, isNavItemActive } from "./nav-items";
 
 export function MobileNav({ role }: { role: Role }) {
   const pathname = usePathname();
@@ -12,8 +12,7 @@ export function MobileNav({ role }: { role: Role }) {
   return (
     <nav className="md:hidden sticky top-16 z-10 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2">
       {items.map((item) => {
-        const active =
-          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active = isNavItemActive(item, pathname);
         return (
           <Link
             key={item.href}

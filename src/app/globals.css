@@ -12,6 +12,18 @@
   font-display: swap;
 }
 
+/* خط منشور التقرير الشهري (ثمانية): لا يُرفع مع الموقع، فيُستخدم من الجهاز إن كان مثبّتًا وإلا فخط الموقع */
+@font-face {
+  font-family: "Poster Thmanyah";
+  src: local("thmanyah serif text Regular"), local("thmanyahseriftext-Regular");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Poster Thmanyah";
+  src: local("thmanyah serif text Bold"), local("thmanyahseriftext-Bold");
+  font-weight: 700;
+}
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;

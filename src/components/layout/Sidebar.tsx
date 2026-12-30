@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Role } from "@/generated/prisma/client";
-import { NAV_ITEMS } from "./nav-items";
+import { NAV_ITEMS, isNavItemActive } from "./nav-items";
 
 export function Sidebar({ role, logoUrl }: { role: Role; logoUrl?: string | null }) {
   const pathname = usePathname();
@@ -26,10 +26,7 @@ export function Sidebar({ role, logoUrl }: { role: Role; logoUrl?: string | null
       </div>
       <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
         {items.map((item) => {
-          const active =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
+          const active = isNavItemActive(item, pathname);
           return (
             <Link
               key={item.href}

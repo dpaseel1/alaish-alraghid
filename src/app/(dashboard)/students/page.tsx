@@ -5,6 +5,7 @@ import { riyadhToday, riyadhFullWeekDays, riyadhWeekStart } from "@/lib/timezone
 import { HALAQA_DAYS, HALAQA_DAY_LABELS, type HalaqaDay } from "@/lib/halaqaDays";
 import { updateStudentAction, deleteStudentAction, reactivateStudentAction } from "@/app/actions/students";
 import { AddStudentForm } from "@/components/students/AddStudentForm";
+import { StudentToolsPanel } from "@/components/students/StudentToolsPanel";
 import { ImportStudentsForm } from "@/components/students/ImportStudentsForm";
 import { StudentRow } from "@/components/students/StudentRow";
 import { DailyDataForm } from "@/components/students/DailyDataForm";
@@ -288,7 +289,18 @@ export default async function StudentsPage({
                 <HalaqaDayDetailsPanel halaqaId={halaqa.id} weekDays={workspace.weekDays} details={workspace.weekDayDetails} />
               )}
             </div>
+          </>
+        )}
 
+        {ArchiveTabs}
+
+        {!isArchiveView && (
+          <StudentToolsPanel key={halaqa.id} defaultOpen={halaqa.students.length === 0}>
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
+              <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">إضافة طالبة جديدة</h2>
+              <AddStudentForm halaqaId={halaqa.id} />
+            </div>
+            <ImportStudentsForm halaqaId={halaqa.id} />
             <ImportAttendanceForm scheduledDays={halaqa.days} students={halaqa.students} />
 
             <ExamGradesCard
@@ -304,19 +316,7 @@ export default async function StudentsPage({
                   : null,
               }))}
             />
-          </>
-        )}
-
-        {ArchiveTabs}
-
-        {!isArchiveView && (
-          <>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-              <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">إضافة طالبة جديدة</h2>
-              <AddStudentForm halaqaId={halaqa.id} />
-            </div>
-            <ImportStudentsForm halaqaId={halaqa.id} />
-          </>
+          </StudentToolsPanel>
         )}
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
@@ -468,31 +468,11 @@ export default async function StudentsPage({
                   />
                 )}
               </div>
-
-              <ImportAttendanceForm
-                halaqaId={selectedHalaqa.id}
-                scheduledDays={selectedHalaqa.days}
-                students={selectedHalaqa.students}
-              />
-
-              <ExamGradesCard
-                students={selectedHalaqa.students.map((s) => ({
-                  id: s.id,
-                  name: s.name,
-                  latestGrade: s.examGrades[0]
-                    ? {
-                        quota: s.examGrades[0].quota,
-                        grade: s.examGrades[0].grade,
-                        maxGrade: s.examGrades[0].maxGrade,
-                      }
-                    : null,
-                }))}
-              />
             </>
           )}
 
           {!isArchiveView && (
-            <>
+            <StudentToolsPanel key={selectedHalaqa.id} defaultOpen={selectedHalaqa.students.length === 0}>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
                 <h2 className="font-semibold text-slate-800 dark:text-slate-100 mb-4">
                   إضافة طالبة إلى {selectedHalaqa.name}
@@ -500,7 +480,30 @@ export default async function StudentsPage({
                 <AddStudentForm halaqaId={selectedHalaqa.id} />
               </div>
               <ImportStudentsForm halaqaId={selectedHalaqa.id} />
-            </>
+              {supervisorWorkspace && (
+                <>
+                  <ImportAttendanceForm
+                    halaqaId={selectedHalaqa.id}
+                    scheduledDays={selectedHalaqa.days}
+                    students={selectedHalaqa.students}
+                  />
+
+                  <ExamGradesCard
+                    students={selectedHalaqa.students.map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      latestGrade: s.examGrades[0]
+                        ? {
+                            quota: s.examGrades[0].quota,
+                            grade: s.examGrades[0].grade,
+                            maxGrade: s.examGrades[0].maxGrade,
+                          }
+                        : null,
+                    }))}
+                  />
+                </>
+              )}
+            </StudentToolsPanel>
           )}
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">

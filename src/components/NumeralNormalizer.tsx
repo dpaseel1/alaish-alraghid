@@ -13,6 +13,7 @@ export function NumeralNormalizer() {
       if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLTextAreaElement)) {
         return;
       }
+      if (target.dataset.keepDigits !== undefined) return; // نص للعرض أو الإرسال (رسالة/منشور) تبقى أرقامه كما كُتبت
       if (!ARABIC_DIGIT_PATTERN.test(target.value)) return;
 
       const selectionStart = target.selectionStart;

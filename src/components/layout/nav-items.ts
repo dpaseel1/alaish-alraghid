@@ -7,10 +7,7 @@ import {
   CompassIcon,
   BookIcon,
   MosqueIcon,
-  ChartIcon,
   AwardIcon,
-  ArchiveIcon,
-  TrophyIcon,
   LogIcon,
   SettingsIcon,
   CalendarIcon,
@@ -23,7 +20,14 @@ export type NavItem = {
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   roles: Role[];
+  /** صفحات أخرى مجموعة تحت نفس التبويب، ليبقى مظلّلًا عند فتحها */
+  also?: string[];
 };
+
+export function isNavItemActive(item: NavItem, pathname: string): boolean {
+  if (item.href === "/") return pathname === "/";
+  return [item.href, ...(item.also ?? [])].some((href) => pathname.startsWith(href));
+}
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "الرئيسية", icon: HomeIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
@@ -32,13 +36,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/supervisors", label: "المشرفات", icon: CompassIcon, roles: ["DEVELOPER", "ADMIN"] },
   { href: "/students", label: "الطالبات", icon: BookIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
   { href: "/halaqat", label: "الحلقات", icon: MosqueIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
-  { href: "/reports", label: "التقارير والإحصائيات", icon: ChartIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR"] },
   { href: "/supervisor-dashboard", label: "لوحة الإشراف والمتابعة", icon: ShieldIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR"] },
-  { href: "/statistics", label: "لوحة الإحصاءات", icon: StatsIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
+  { href: "/statistics", label: "الإحصاءات والتقارير", icon: StatsIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
   { href: "/attendance", label: "الحضور والإجازات", icon: CalendarIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
-  { href: "/honor-board", label: "لوحة الشرف", icon: AwardIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
-  { href: "/certificates", label: "الأرشيف والشهادات", icon: ArchiveIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
-  { href: "/achievements", label: "سجل الإنجازات", icon: TrophyIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
+  { href: "/honor-board", also: ["/certificates", "/achievements"], label: "التكريم والإنجازات", icon: AwardIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
   { href: "/audit-log", label: "سجل الحركات", icon: LogIcon, roles: ["DEVELOPER", "ADMIN"] },
   { href: "/settings", label: "الإعدادات", icon: SettingsIcon, roles: ["DEVELOPER", "ADMIN", "SUPERVISOR", "TEACHER"] },
 ];

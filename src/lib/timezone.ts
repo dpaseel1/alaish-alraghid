@@ -45,7 +45,7 @@ export function riyadhWeekStart(weekOffset = 0): Date {
 }
 
 /** حدود الشهر الهجري الحالي (بتوقيت الرياض) كتاريخين ميلاديين UTC-منتصف-ليل [بداية، نهاية-غير-شاملة]، مع اسم الشهر بالعربية - للحصر الشهري في تقارير الحفظ/المراجعة */
-export function riyadhHijriMonthRange(): { start: Date; end: Date; monthLabel: string } {
+export function riyadhHijriMonthRange(anchor: Date = riyadhToday()): { start: Date; end: Date; monthLabel: string } {
   const hijriMonthYear = (date: Date) => {
     const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
       timeZone: RIYADH_TZ,
@@ -58,7 +58,7 @@ export function riyadhHijriMonthRange(): { start: Date; end: Date; monthLabel: s
     };
   };
 
-  const today = riyadhToday();
+  const today = anchor;
   const { month, year } = hijriMonthYear(today);
 
   const start = new Date(today);
@@ -83,4 +83,23 @@ export function riyadhHijriMonthRange(): { start: Date; end: Date; monthLabel: s
   }).format(today);
 
   return { start, end, monthLabel };
+}
+
+/** آخر الأشهر الهجرية (الأحدث أولًا، ويشمل الشهر الحالي)، بنهاية شاملة لا تتجاوز اليوم - لاختيار شهر التقرير */
+export function recentHijriMonths(count: number): { from: Date; to: Date; label: string }[] {
+  const today = riyadhToday();
+  const months: { from: Date; to: Date; label: string }[] = [];
+  let anchor = today;
+  for (let i = 0; i < count; i++) {
+    const { start, end, monthLabel } = riyadhHijriMonthRange(anchor);
+    const last = new Date(end);
+    last.setUTCDate(last.getUTCDate() - 1);
+    const year = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { timeZone: "UTC", year: "numeric" })
+      .formatToParts(start)
+      .find((p) => p.type === "year")?.value;
+    months.push({ from: start, to: last > today ? today : last, label: `${monthLabel} ${year}هـ` });
+    anchor = new Date(start);
+    anchor.setUTCDate(anchor.getUTCDate() - 1);
+  }
+  return months;
 }

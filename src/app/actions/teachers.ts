@@ -8,6 +8,7 @@ import { decryptNationalId, hashPassword } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
 import { passwordSchema, nameSchema, requiredProfileFields } from "@/lib/validation";
 import { normalizeDigits } from "@/lib/numbers";
+import { interviewSummary } from "@/lib/interviewInvite";
 import { fileToAvatarDataUrl } from "@/lib/avatar";
 import { computeAttendanceDays } from "@/lib/volunteerHours";
 
@@ -97,6 +98,26 @@ export async function deleteTeacherRequestAction(userId: string): Promise<{ erro
   });
   revalidatePath("/teachers");
   return {};
+}
+
+/** تسجّل أن رسالة دعوة المقابلة جُهّزت لمتقدمة منتظرة (الإرسال نفسه من واتساب المرسِلة، فلا يمكن للموقع تأكيده) */
+export async function logInterviewInviteAction(userId: string, dateIso: string, time: string) {
+  const actor = await requireRole("ADMIN", "SUPERVISOR");
+  const parsed = z
+    .object({ dateIso: z.iso.date(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })
+    .safeParse({ dateIso, time });
+  if (!parsed.success) return;
+  const target = await requireTeacherInScope(actor, userId);
+  if (!target || target.status !== "PENDING") return;
+  await logAudit({
+    actor,
+    action: "TEACHER_INTERVIEW_INVITE",
+    targetType: "User",
+    targetId: target.id,
+    targetLabel: target.name,
+    message: `جُهّزت دعوة المقابلة: ${interviewSummary(parsed.data.dateIso, parsed.data.time)}`,
+  });
+  revalidatePath("/teachers");
 }
 
 export async function unrejectTeacherAction(userId: string) {
