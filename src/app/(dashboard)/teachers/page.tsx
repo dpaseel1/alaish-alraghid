@@ -15,6 +15,12 @@ import { computeAttendanceDaysForTeachers } from "@/lib/volunteerHours";
 import { ResetTeacherPasswordButton } from "@/components/teachers/ResetTeacherPasswordButton";
 import { DeleteTeacherRequestButton } from "@/components/teachers/DeleteTeacherRequestButton";
 import { InterviewInviteButton } from "@/components/teachers/InterviewInviteButton";
+import {
+  TeacherSearch,
+  TeacherSearchFolder,
+  TeacherSearchRow,
+  TeacherSearchSection,
+} from "@/components/teachers/TeacherSearch";
 import { riyadhToday } from "@/lib/timezone";
 import { formatRiyadhDateTime } from "@/lib/dateFormat";
 
@@ -72,6 +78,8 @@ export default async function TeachersPage() {
     volunteerHoursByTeacher.set(t.id, (attendanceDaysByTeacher.get(t.id) ?? 0) + t.volunteerHoursAdjustment);
   }
 
+  const searchText = (t: (typeof teachers)[number]) => `${t.name} ${t.phone ?? ""} ${t.teacherHalaqa?.name ?? ""}`;
+
   const renderTeachersTable = (list: typeof teachers) => (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -95,7 +103,7 @@ export default async function TeachersPage() {
             </tr>
           )}
           {list.map((t) => (
-            <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800">
+            <TeacherSearchRow key={t.id} text={searchText(t)} className="hover:bg-slate-50 dark:hover:bg-slate-800">
               <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">{t.name}</td>
               <td className="px-5 py-3">
                 {isAdminRole(user.role) ? (
@@ -154,7 +162,7 @@ export default async function TeachersPage() {
                   {user.role === "DEVELOPER" && <ForceLogoutButton userId={t.id} name={t.name} />}
                 </div>
               </td>
-            </tr>
+            </TeacherSearchRow>
           ))}
         </tbody>
       </table>
@@ -170,7 +178,9 @@ export default async function TeachersPage() {
         </p>
       </div>
 
+      <TeacherSearch searchTexts={teachers.map(searchText)}>
       {pending.length > 0 && (
+        <TeacherSearchSection texts={pending.map(searchText)}>
         <div className="rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/30 overflow-hidden">
           <div className="px-5 py-4 border-b border-amber-200 dark:border-amber-900/50">
             <h2 className="font-semibold text-amber-800">
@@ -189,7 +199,7 @@ export default async function TeachersPage() {
               </thead>
               <tbody className="divide-y divide-amber-100">
                 {pending.map((t) => (
-                  <tr key={t.id}>
+                  <TeacherSearchRow key={t.id} text={searchText(t)}>
                     <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">
                       {t.name}
                       {inviteByTeacher.has(t.id) && (
@@ -235,23 +245,27 @@ export default async function TeachersPage() {
                       </form>
                       <DeleteTeacherRequestButton variant="solid" userId={t.id} name={t.name} />
                     </td>
-                  </tr>
+                  </TeacherSearchRow>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
+        </TeacherSearchSection>
       )}
 
+      <TeacherSearchSection texts={active.map(searchText)}>
       <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-700">
           <h2 className="font-semibold text-slate-800 dark:text-slate-100">المعلمات النشطات ({active.length})</h2>
         </div>
         {renderTeachersTable(active)}
       </div>
+      </TeacherSearchSection>
 
       {suspended.length > 0 && (
-        <details className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
+        <TeacherSearchSection texts={suspended.map(searchText)}>
+        <TeacherSearchFolder className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
           <summary className="flex cursor-pointer select-none items-center justify-between px-5 py-4 font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/40 [&::-webkit-details-marker]:hidden">
             <span>📁 الحسابات الموقوفة ({suspended.length})</span>
             <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">
@@ -259,11 +273,13 @@ export default async function TeachersPage() {
             </span>
           </summary>
           {renderTeachersTable(suspended)}
-        </details>
+        </TeacherSearchFolder>
+        </TeacherSearchSection>
       )}
 
       {rejected.length > 0 && (
-        <details className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
+        <TeacherSearchSection texts={rejected.map(searchText)}>
+        <TeacherSearchFolder className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm">
           <summary className="flex cursor-pointer select-none items-center justify-between px-5 py-4 font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/40 [&::-webkit-details-marker]:hidden">
             <span>📁 الطلبات المرفوضة ({rejected.length})</span>
             <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">
@@ -285,7 +301,7 @@ export default async function TeachersPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                 {rejected.map((t) => (
-                  <tr key={t.id}>
+                  <TeacherSearchRow key={t.id} text={searchText(t)}>
                     <td className="px-5 py-3 font-medium text-slate-800 dark:text-slate-100">{t.name}</td>
                     <td className="px-5 py-3">
                       {isAdminRole(user.role) ? (
@@ -317,13 +333,15 @@ export default async function TeachersPage() {
                         <DeleteTeacherRequestButton userId={t.id} name={t.name} />
                       </div>
                     </td>
-                  </tr>
+                  </TeacherSearchRow>
                 ))}
               </tbody>
             </table>
           </div>
-        </details>
+        </TeacherSearchFolder>
+        </TeacherSearchSection>
       )}
+      </TeacherSearch>
     </div>
   );
 }
