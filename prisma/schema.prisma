@@ -52,6 +52,7 @@ model User {
   residence       String? // مقر الإقامة
   memorizedAmount String? // مقدار حفظها من القرآن الكريم
   experience      String? // الخبرة
+  quranJourney    String? // جواب سؤال التسجيل: "حدثينا عن خبرتك في تعلُّم وتعليم القرآن"
 
   volunteerHoursAdjustment Int @default(0) // تعديل يدوي (زيادة/نقصان) فوق الساعات التطوعية المحسوبة تلقائيًا
 

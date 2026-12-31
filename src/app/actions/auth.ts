@@ -115,6 +115,7 @@ export async function registerAction(
     residence: formData.get("residence"),
     memorizedAmount: formData.get("memorizedAmount"),
     experience: formData.get("experience"),
+    quranJourney: formData.get("quranJourney"),
   });
 
   if (!parsed.success) {
@@ -132,6 +133,7 @@ export async function registerAction(
     residence,
     memorizedAmount,
     experience,
+    quranJourney,
   } = parsed.data;
   const nationalIdHash = hashNationalId(nationalId);
 
@@ -156,6 +158,7 @@ export async function registerAction(
       residence: residence || null,
       memorizedAmount: memorizedAmount || null,
       experience: experience || null,
+      quranJourney,
     },
   });
 

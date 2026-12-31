@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeDigits } from "@/lib/numbers";
+import { QURAN_JOURNEY_MAX, QURAN_JOURNEY_QUESTION } from "@/lib/quranJourney";
 
 // رقم الهوية الوطنية أو الإقامة: أرقام فقط، بين 6 و15 رقمًا (يغطي معظم الحالات)
 // يُطبَّق تطبيع الأرقام العربية إلى إنجليزية هنا أيضًا كطبقة حماية إضافية على مستوى الخادم
@@ -56,6 +57,20 @@ export const requiredAgeSchema = z.preprocess(
 );
 
 export const experienceSchema = requiredText(500, "الخبرة");
+
+const quranJourneyText = (min: number) =>
+  z
+    .string({ message: `الرجاء الإجابة عن سؤال: ${QURAN_JOURNEY_QUESTION}` })
+    .transform((v) => v.replace(/\r\n/g, "\n").trim()) // المتصفح يرسل السطر الجديد كحرفين
+    .pipe(
+      z
+        .string()
+        .min(min, `الرجاء الإجابة عن سؤال: ${QURAN_JOURNEY_QUESTION}`)
+        .max(QURAN_JOURNEY_MAX, `الجواب عن خبرتك طويل جدًا (الحد ${QURAN_JOURNEY_MAX} حرف)`)
+    );
+export const quranJourneySchema = quranJourneyText(1);
+/** اختياري عند تعديل المديرة، لأن المعلمات المسجّلات قبل إضافة السؤال ما عندهن جواب */
+export const optionalQuranJourneySchema = quranJourneyText(0).optional();
 
 // نسخة اختيارية على مستوى Zod (تُستخدم في نموذج المطورة لأنه يُنشئ/يعدّل كل الصفات
 // بما فيها المديرة/المطورة اللي ما تحتاج هذه الحقول)، لكن يتم فرضها كإلزامية فعليًا
@@ -124,6 +139,7 @@ export const registerSchema = z
     confirmPassword: z.string(),
     phone: phoneSchema,
     ...requiredProfileFields,
+    quranJourney: quranJourneySchema,
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "كلمتا المرور غير متطابقتين",

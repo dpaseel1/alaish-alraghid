@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { registerAction, type AuthActionState } from "@/app/actions/auth";
+import { QURAN_JOURNEY_MAX, QURAN_JOURNEY_QUESTION } from "@/lib/quranJourney";
 
 const initialState: AuthActionState = {};
 
@@ -11,6 +12,9 @@ export function RegisterForm() {
     registerAction,
     initialState
   );
+
+  // محفوظ في الحالة حتى لا يضيع الجواب الطويل إذا رجع النموذج بخطأ
+  const [quranJourney, setQuranJourney] = useState("");
 
   if (state?.success) {
     return (
@@ -168,6 +172,22 @@ export function RegisterForm() {
             className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
           />
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="quranJourney" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+          {QURAN_JOURNEY_QUESTION}
+        </label>
+        <textarea
+          id="quranJourney"
+          name="quranJourney"
+          required
+          rows={5}
+          maxLength={QURAN_JOURNEY_MAX}
+          value={quranJourney}
+          onChange={(e) => setQuranJourney(e.target.value)}
+          className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+        />
       </div>
 
       <div>

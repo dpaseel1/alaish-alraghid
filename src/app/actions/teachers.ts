@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 import { decryptNationalId, hashPassword } from "@/lib/crypto";
 import { logAudit } from "@/lib/audit";
-import { passwordSchema, nameSchema, requiredProfileFields } from "@/lib/validation";
+import { passwordSchema, nameSchema, optionalQuranJourneySchema, requiredProfileFields } from "@/lib/validation";
 import { normalizeDigits } from "@/lib/numbers";
 import { interviewSummary } from "@/lib/interviewInvite";
 import { fileToAvatarDataUrl } from "@/lib/avatar";
@@ -285,6 +285,7 @@ const adminUpdateProfileSchema = z.object({
   name: nameSchema,
   phone: z.string().trim().optional().or(z.literal("")),
   ...requiredProfileFields,
+  quranJourney: optionalQuranJourneySchema,
 });
 
 /** المديرة فقط تقدر تعدّل البيانات الشخصية للمعلمة (الاسم، الجوال، والبيانات الإضافية) دون حاجة لصلاحيات المطورة */
@@ -307,6 +308,7 @@ export async function adminUpdateTeacherProfileAction(
     residence: formData.get("residence"),
     memorizedAmount: formData.get("memorizedAmount"),
     experience: formData.get("experience"),
+    quranJourney: formData.get("quranJourney") ?? undefined,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "بيانات غير صحيحة" };
@@ -317,7 +319,7 @@ export async function adminUpdateTeacherProfileAction(
   );
   if (avatarError) return { error: avatarError };
 
-  const { name, phone, nationality, age, educationLevel, residence, memorizedAmount, experience } =
+  const { name, phone, nationality, age, educationLevel, residence, memorizedAmount, experience, quranJourney } =
     parsed.data;
 
   await db.user.update({
@@ -331,6 +333,7 @@ export async function adminUpdateTeacherProfileAction(
       residence,
       memorizedAmount,
       experience,
+      ...(quranJourney !== undefined ? { quranJourney: quranJourney || null } : {}),
       ...(avatarUrl ? { avatarUrl } : {}),
     },
   });

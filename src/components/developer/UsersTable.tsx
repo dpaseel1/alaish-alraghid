@@ -27,6 +27,7 @@ type UserRow = {
   residence?: string | null;
   memorizedAmount?: string | null;
   experience?: string | null;
+  quranJourney?: string | null;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -129,6 +130,7 @@ export function UsersTable({ users, actorId }: { users: UserRow[]; actorId: stri
                         residence={u.residence}
                         memorizedAmount={u.memorizedAmount}
                         experience={u.experience}
+                        quranJourney={u.role === "TEACHER" ? u.quranJourney : undefined}
                       />
                     )}
                   </td>

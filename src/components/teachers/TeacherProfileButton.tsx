@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { QURAN_JOURNEY_MAX, QURAN_JOURNEY_QUESTION } from "@/lib/quranJourney";
 import { adminUpdateTeacherProfileAction, type TeacherActionState } from "@/app/actions/teachers";
 
 type TeacherProfileButtonProps = {
@@ -11,6 +12,8 @@ type TeacherProfileButtonProps = {
   residence?: string | null;
   memorizedAmount?: string | null;
   experience?: string | null;
+  /** جواب سؤال التسجيل المفتوح (نص طويل)؛ undefined يخفي السؤال */
+  quranJourney?: string | null;
   variant?: "link" | "solid";
   /** يعرض زر "تعديل" ونموذج تعديل بدل العرض للقراءة فقط - للمديرة فقط */
   editable?: boolean;
@@ -19,7 +22,7 @@ type TeacherProfileButtonProps = {
 };
 
 const FIELD_LABELS: {
-  key: keyof Omit<TeacherProfileButtonProps, "name" | "variant" | "editable" | "userId" | "phone">;
+  key: keyof Omit<TeacherProfileButtonProps, "name" | "variant" | "editable" | "userId" | "phone" | "quranJourney">;
   label: string;
 }[] = [
   { key: "nationality", label: "الجنسية" },
@@ -70,7 +73,7 @@ export function TeacherProfileButton(props: TeacherProfileButtonProps) {
           }}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-6"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -187,6 +190,18 @@ export function TeacherProfileButton(props: TeacherProfileButtonProps) {
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+                    {QURAN_JOURNEY_QUESTION}
+                  </label>
+                  <textarea
+                    name="quranJourney"
+                    rows={5}
+                    maxLength={QURAN_JOURNEY_MAX}
+                    defaultValue={props.quranJourney ?? ""}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm"
+                  />
+                </div>
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="submit"
@@ -217,6 +232,14 @@ export function TeacherProfileButton(props: TeacherProfileButtonProps) {
                     </div>
                   );
                 })}
+                {props.quranJourney !== undefined && (
+                  <div className="border-t border-slate-200 dark:border-slate-700 pt-3">
+                    <dt className="text-slate-400 dark:text-slate-500 mb-1">{QURAN_JOURNEY_QUESTION}</dt>
+                    <dd className="text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
+                      {props.quranJourney || "—"}
+                    </dd>
+                  </div>
+                )}
               </dl>
             )}
           </div>

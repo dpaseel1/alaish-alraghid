@@ -131,6 +131,7 @@ export default async function TeachersPage() {
                   residence={t.residence}
                   memorizedAmount={t.memorizedAmount}
                   experience={t.experience}
+                  quranJourney={t.quranJourney}
                   editable={isAdminRole(user.role)}
                   userId={t.id}
                   phone={t.phone}
@@ -228,6 +229,7 @@ export default async function TeachersPage() {
                         residence={t.residence}
                         memorizedAmount={t.memorizedAmount}
                         experience={t.experience}
+                        quranJourney={t.quranJourney}
                         editable={isAdminRole(user.role)}
                         userId={t.id}
                         phone={t.phone}
@@ -323,6 +325,7 @@ export default async function TeachersPage() {
                           residence={t.residence}
                           memorizedAmount={t.memorizedAmount}
                           experience={t.experience}
+                          quranJourney={t.quranJourney}
                           editable={isAdminRole(user.role)}
                           userId={t.id}
                           phone={t.phone}
